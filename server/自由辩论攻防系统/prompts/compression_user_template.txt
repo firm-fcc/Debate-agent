@@ -1,0 +1,7 @@
+﻿请把下面回应压缩到 {word_max} 字以内，并保持其核心反驳动作不变。
+
+对方原话：
+{opponent_utterance}
+
+原回应：
+{draft_response}

@@ -1,0 +1,34 @@
+﻿请根据以下输入选择本轮辩论策略。
+
+DebateState:
+{debate_state}
+
+SituationAnalysis:
+{situation_analysis}
+
+TurnActionDecision:
+{turn_action_decision}
+
+ResponseBudget:
+{response_budget}
+
+CandidateGroups:
+{candidate_groups}
+
+StrategyCardSummaries:
+{strategy_card_summaries}
+
+AvailableDetailedStrategies:
+{available_strategies}
+
+请按以下 JSON 输出：
+{
+  "candidate_strategies": [{"name": "", "score": 0.0, "reason": ""}],
+  "selected_primary_strategy": "",
+  "selected_secondary_strategy": "",
+  "selected_advancement_strategy": "",
+  "selected_secondary_advancement_strategy": "",
+  "selection_reason": "",
+  "execution_focus": [],
+  "avoid": []
+}

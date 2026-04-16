@@ -1,0 +1,556 @@
+PAGES 17
+
+---PAGE 1---
+开篇陈词⼯作流设计
+开篇陈词⼯作流设计（Python实现版）
+⽬标
+设计⼀个“开篇⽴论Agent”，输⼊：
+• ：辩题
+motion
+• ：持⽅（ / ）
+side pro con
+输出：
+• ：辩题拆解
+topic_analysis
+• ：⽴场确认
+stance_model
+• ：评判标准
+judging_criterion
+• ：候选论点
+candidate_arguments
+• ：最终论点
+selected_arguments
+• ：⼀辩稿
+first_speech
+⼀、Agent总体设计
+建议将这个agent设计为：
+单Agent+多阶段⼯作流（workflow）
+⽽不是多个完全独⽴的agent。
+原因
+“开篇⽴论”⾼度依赖前⽂上下⽂，如果拆成多个彼此割裂的agent，容易出现：
+• 前后标准不⼀致
+• 论点重复
+• ⽴场漂移
+• ⼀辩稿和前⾯分析脱节
+因此，在⼯程实现上建议保留⼀个统⼀orchestrator，内部拆成6个功能模块：
+1.
+motion_parser
+
+---PAGE 2---
+2.
+burden_builder
+3.
+criterion_builder
+4.
+argument_generator
+5.
+argument_selector
+6.
+speech_writer
+⼆、Python可理解的系统规格
+1.AgentSpec
+yaml
+代码块
+1 agent: name: opening_statement_agent version: "1.0" purpose: > Given a
+debate motion and side, analyze the motion, determine burden of proof,
+build judging criteria, generate candidate arguments, select the strongest
+arguments, and write a complete first-speaker opening statement in
+Chinese.inputs: - name: motion type: string required: true
+description: The debate motion/topic. - name: side type: string
+required: true enum: [pro, con] description: Debate side. pro means
+affirmative; con means negative.outputs: - name: topic_analysis type:
+object - name: stance_model type: object - name: judging_criterion
+type: object - name: candidate_arguments type: array - name:
+selected_arguments type: array - name: first_speech type:
+objectconstraints: - Must respond in Chinese. - Must not skip topic analysis
+before writing the speech. - Must explicitly define key terms when the motion
+contains abstract or comparative concepts. - Must build a judging criterion
+for comparative/value motions. - Must generate at least 4 candidate arguments
+before selecting 2-3 final arguments. - Selected arguments must be non-
+redundant. - Final speech should be suitable for oral delivery in debate. -
+Final speech should be logically structured, not merely rhetorical.
+三、⼯作流定义
+2.WorkflowDefinition
+yaml
+
+---PAGE 3---
+代1 码块workflow: id: opening_statement_workflow description: > Workflow for
+building a debate opening statement from motion and side. steps: - id:
+parse_motion module: motion_parser input: motion:
+${input.motion} side: ${input.side} output: topic_analysis -
+id: build_burden module: burden_builder input: motion:
+${input.motion} side: ${input.side} topic_analysis:
+${steps.parse_motion.output} output: stance_model - id:
+build_criterion module: criterion_builder input: motion:
+${input.motion} side: ${input.side} topic_analysis:
+${steps.parse_motion.output} stance_model: ${steps.build_burden.output}
+output: judging_criterion - id: generate_arguments module:
+argument_generator input: motion: ${input.motion} side:
+${input.side} topic_analysis: ${steps.parse_motion.output}
+stance_model: ${steps.build_burden.output} judging_criterion:
+${steps.build_criterion.output} output: candidate_arguments - id:
+select_arguments module: argument_selector input: motion:
+${input.motion} side: ${input.side} judging_criterion:
+${steps.build_criterion.output} candidate_arguments:
+${steps.generate_arguments.output} output: selected_arguments - id:
+write_speech module: speech_writer input: motion:
+${input.motion} side: ${input.side} topic_analysis:
+${steps.parse_motion.output} stance_model: ${steps.build_burden.output}
+judging_criterion: ${steps.build_criterion.output}
+selected_arguments: ${steps.select_arguments.output} output: first_speech
+四、每个模块的职责定义
+3.ModuleSpec: 
+motion_parser
+yaml
+代码块
+1 module: name: motion_parserinput_schema: type: object properties:
+motion: type: string side: type: string enum: [pro, con]
+required: [motion, side]output_schema: type: object properties:
+motion_type: type: string enum: [value, policy, comparative, causal,
+prediction, mixed] keywords: type: array items: type:
+string key_phrases: type: array items: type: string
+ambiguities: type: array items: type: string core_clash:
+type: string opponent_paths: type: array items: type:
+string required: - motion_type - keywords - ambiguities -
+
+---PAGE 4---
+core_clash - opponent_pathsbehavior: - Identify the motion type. -
+Extract key concepts that require definition. - Detect hidden ambiguities or
+likely definitional disputes. - Summarize the true clash point of the debate.
+- Predict likely opposing-side argument directions.
+⽰例输出
+json
+代码块
+1 { "motion_type": "comparative", "keywords": ["努⼒", "选择", "更重要"],
+"key_phrases": ["努⼒⽐选择更重要"], "ambiguities": [ "“重要”是指决定性、普遍性
+还是⻓期性", "“努⼒”是否包括⽅向修正", "“选择”是⼀次性选择还是持续判断" ],
+"core_clash": "⽐较努⼒与选择在现实结果形成中的基础性、可控性与持续性谁更强",
+"opponent_paths": [ "选择决定⽅向，⽅向错了努⼒⽆效", "选择影响资源配置和机会成
+本", "关键节点上选择⽐重复投⼊更决定结果" ]}
+4.ModuleSpec: 
+burden_builder
+yaml
+代码块
+1 module: name: burden_builderinput_schema: type: object properties:
+motion: type: string side: type: string enum: [pro, con]
+topic_analysis: type: object required: [motion, side,
+topic_analysis]output_schema: type: object properties: side_position:
+type: string burden_of_proof: type: array items: type:
+string unnecessary_burdens: type: array items: type:
+string strategic_focus: type: array items: type: string
+major_risks: type: array items: type: string required: -
+side_position - burden_of_proof - unnecessary_burdens -
+strategic_focus - major_risksbehavior: - Translate side into explicit
+debate position. - Define what must be proven to win the motion. - Define
+what does NOT need to be proven. - Set strategic focus areas. - Identify the
+biggest vulnerabilities in this side’s case.
+⽰例输出
+json
+代码块
+
+---PAGE 5---
+1 { "side_position": "正⽅主张努⼒⽐选择更重要", "burden_of_proof": [ "证明努⼒
+在更⼴泛场景中更可控", "证明努⼒是选择转化为结果的必要条件", "证明努⼒在⻓期竞争中
+更具持续性" ], "unnecessary_burdens": [ "不需要证明选择毫⽆价值", "不需要证
+明努⼒是唯⼀决定因素" ], "strategic_focus": [ "强调普遍性⽽⾮极端个案", "强调
+现实结果⽽⾮理论上限", "强调⻓期机制⽽⾮单⼀节点" ], "major_risks": [ "对⽅会
+⽤选错⽅向导致全盘失败的案例攻击", "对⽅会将重要性偷换为起点决定性" ]}
+5.ModuleSpec: 
+criterion_builder
+yaml
+代码块
+1 module: name: criterion_builderinput_schema: type: object properties:
+motion: type: string side: type: string topic_analysis:
+type: object stance_model: type: object required: [motion, side,
+topic_analysis, stance_model]output_schema: type: object properties:
+criterion_statement: type: string dimensions: type: array
+items: type: string explanation: type: array items:
+type: string required: - criterion_statement - dimensions -
+explanationbehavior: - Build a judging criterion aligned with the side’s
+burden. - Prefer criteria such as controllability, fundamentality,
+sustainability, universality, convertibility, fairness, or social impact
+depending on motion type. - Ensure criterion is debate-appropriate and not
+circular.
+⽰例输出
+json
+代码块
+1 { "criterion_statement": "若⼀个因素在更⼴泛情境下更可控、更基础且能更稳定地转化为现实
+结果，则它更重要。", "dimensions": ["可控性", "基础性", "结果转化能⼒", "持续性"],
+"explanation": [ "重要性不能只看理论上限，⽽要看现实中谁更能稳定影响结果", "可控
+因素对个体决策更有意义", "能够将潜在机会转化为现实成果的因素更具基础地位" ]}
+6.ModuleSpec: 
+argument_generator
+yaml
+
+---PAGE 6---
+代1 码块module: name: argument_generatorinput_schema: type: object properties:
+motion: type: string side: type: string topic_analysis:
+type: object stance_model: type: object judging_criterion:
+type: object required: - motion - side - topic_analysis -
+stance_model - judging_criterionoutput_schema: type: array minItems: 4
+items: type: object properties: id: type: string claim:
+type: string dimension: type: string warrant:
+type: string mechanism: type: string example_directions:
+type: array items: type: string likely_attack:
+type: string rebuttal: type: string strength_score:
+type: number required: - id - claim - dimension -
+warrant - mechanism - likely_attack - rebuttal -
+strength_scorebehavior: - Generate at least 4 candidate arguments. - Each
+argument must map to one judging criterion dimension. - Each argument must
+include mechanism, not only slogan. - Each argument must include likely
+attack and rebuttal. - Avoid duplicate arguments with different wording.
+7.ModuleSpec: 
+argument_selector
+yaml
+代码块
+1 module: name: argument_selectorinput_schema: type: object properties:
+motion: type: string side: type: string judging_criterion:
+type: object candidate_arguments: type: array required: - motion
+- side - judging_criterion - candidate_argumentsoutput_schema: type:
+array minItems: 2 maxItems: 3 items: type: objectbehavior: - Select 2
+to 3 strongest arguments. - Prioritize arguments with: - high
+explanatory power - low redundancy - strong oral usability -
+good defensive resilience - Ensure selected arguments cover different
+dimensions. - Reject arguments that are merely derivative of another selected
+argument.
+选择规则建议
+yaml
+代码块
+1 selection_rules: score_weights: relevance_to_criterion: 0.30
+non_redundancy: 0.20 defensibility: 0.20 mechanism_clarity: 0.15
+oral_delivery_fitness: 0.15
+
+---PAGE 7---
+8.ModuleSpec: 
+speech_writer
+yaml
+代码块
+1 module: name: speech_writerinput_schema: type: object properties:
+motion: type: string side: type: string topic_analysis:
+type: object stance_model: type: object judging_criterion:
+type: object selected_arguments: type: array required: - motion
+- side - topic_analysis - stance_model - judging_criterion -
+selected_argumentsoutput_schema: type: object properties: title:
+type: string speech_text: type: string outline: type: array
+items: type: string required: - title - speech_text -
+outlinebehavior: - Write a complete Chinese first-speaker debate speech. -
+Structure: 1. opening salutation and stance 2. definition of key
+terms 3. judging criterion 4. 2-3 main arguments 5. closing
+summary - Style: - oral, not academic - compact but persuasive
+- clear transitions - no repetitive filler - should sound like an
+actual debate first speech
+五、统⼀数据结构
+为了让Python更容易⽣成代码，推荐统⼀使⽤如下JSONSchema对应的数据结构。
+9.End-to-EndStateSchema
+json
+代码块
+1 { "motion": "努⼒⽐选择更重要", "side": "pro", "topic_analysis": {
+"motion_type": "comparative", "keywords": ["努⼒", "选择", "更重要"],
+"key_phrases": ["努⼒⽐选择更重要"], "ambiguities": [], "core_clash": "",
+"opponent_paths": [] }, "stance_model": { "side_position": "",
+"burden_of_proof": [], "unnecessary_burdens": [], "strategic_focus": [],
+"major_risks": [] }, "judging_criterion": { "criterion_statement": "",
+"dimensions": [], "explanation": [] }, "candidate_arguments": [],
+"selected_arguments": [], "first_speech": { "title": "", "speech_text":
+"", "outline": [] }}
+
+---PAGE 8---
+六、给Python代码⽣成器的实现导向Prompt
+下⾯是将原本TypeScript任务说明，改写为Python版本。
+10.PythonTaskPrompt
+text
+代码块
+1 Build a debate opening statement agent in Python.Requirements:1. Input: -
+motion (string) - side ("pro" or "con")2. Output: - topic_analysis -
+stance_model - judging_criterion - candidate_arguments -
+selected_arguments - first_speech3. The workflow must contain six modules:
+- motion_parser - burden_builder - criterion_builder -
+argument_generator - argument_selector - speech_writer4. Each module
+should be implemented as a pure function where possible.5. Define strict
+Python data models for all intermediate states. Use either: - dataclasses,
+or - Pydantic models Prefer Pydantic if runtime validation is needed.6.
+Add validation logic for missing or invalid input.7. Make the final output
+machine-readable JSON.8. Expose a single orchestrator function:
+generate_opening_statement(input_data: OpeningStatementInput) ->
+OpeningStatementResult9. The final speech must be in Chinese and suitable for
+oral debate.10. Include comments explaining the purpose of each module.
+七、Python类型定义
+这⾥建议你使⽤两种⽅案之⼀：
+• ⽅案A：dataclasses
+• ⽅案B：Pydantic
+如果你希望⼯程更严谨、便于JSON序列化和校验，我更建议⽤Pydantic。
+下⾯我先给你Pydantic版定义，这最适合Agent/workflow项⽬。
+11.PythonTypes（Pydantic版）
+python
+代码块
+
+---PAGE 9---
+1 from typing import List, Literalfrom pydantic import BaseModel,
+FieldDebateSide = Literal["pro", "con"]MotionType = Literal["value", "policy",
+"comparative", "causal", "prediction", "mixed"]class
+OpeningStatementInput(BaseModel): motion: str = Field(..., description="辩
+题") side: DebateSide = Field(..., description="持⽅：pro 或 con")class
+TopicAnalysis(BaseModel): motion_type: MotionType keywords: List[str]
+key_phrases: List[str] ambiguities: List[str] core_clash: str
+opponent_paths: List[str]class StanceModel(BaseModel): side_position: str
+burden_of_proof: List[str] unnecessary_burdens: List[str]
+strategic_focus: List[str] major_risks: List[str]class
+JudgingCriterion(BaseModel): criterion_statement: str dimensions:
+List[str] explanation: List[str]class CandidateArgument(BaseModel): id:
+str claim: str dimension: str warrant: str mechanism: str
+example_directions: List[str] likely_attack: str rebuttal: str
+strength_score: floatclass FirstSpeech(BaseModel): title: str
+speech_text: str outline: List[str]class OpeningStatementResult(BaseModel):
+motion: str side: DebateSide topic_analysis: TopicAnalysis
+stance_model: StanceModel judging_criterion: JudgingCriterion
+candidate_arguments: List[CandidateArgument] selected_arguments:
+List[CandidateArgument] first_speech: FirstSpeech
+可选：dataclass版本
+如果你不想引⼊Pydantic，也可以⽤标准库：
+python
+代码块
+1 from dataclasses import dataclass, fieldfrom typing import List,
+LiteralDebateSide = Literal["pro", "con"]MotionType = Literal["value",
+"policy", "comparative", "causal", "prediction", "mixed"]@dataclassclass
+OpeningStatementInput: motion: str side: DebateSide@dataclassclass
+TopicAnalysis: motion_type: MotionType keywords: List[str] =
+field(default_factory=list) key_phrases: List[str] =
+field(default_factory=list) ambiguities: List[str] =
+field(default_factory=list) core_clash: str = "" opponent_paths:
+List[str] = field(default_factory=list)@dataclassclass StanceModel:
+side_position: str burden_of_proof: List[str] = field(default_factory=list)
+unnecessary_burdens: List[str] = field(default_factory=list)
+strategic_focus: List[str] = field(default_factory=list) major_risks:
+List[str] = field(default_factory=list)@dataclassclass JudgingCriterion:
+criterion_statement: str dimensions: List[str] =
+field(default_factory=list) explanation: List[str] =
+field(default_factory=list)@dataclassclass CandidateArgument: id: str
+
+---PAGE 10---
+claim: str dimension: str warrant: str mechanism: str
+example_directions: List[str] = field(default_factory=list) likely_attack:
+str = "" rebuttal: str = "" strength_score: float = 0.0@dataclassclass
+FirstSpeech: title: str speech_text: str outline: List[str] =
+field(default_factory=list)@dataclassclass OpeningStatementResult: motion:
+str side: DebateSide topic_analysis: TopicAnalysis stance_model:
+StanceModel judging_criterion: JudgingCriterion candidate_arguments:
+List[CandidateArgument] selected_arguments: List[CandidateArgument]
+first_speech: FirstSpeech
+⼋、PythonOrchestrator伪代码
+12.Pseudocode
+python
+代码块
+1 def generate_opening_statement(input_data: OpeningStatementInput) ->
+OpeningStatementResult: validate_input(input_data) topic_analysis =
+motion_parser(input_data) stance_model = burden_builder(
+motion=input_data.motion, side=input_data.side,
+topic_analysis=topic_analysis, ) judging_criterion = criterion_builder(
+motion=input_data.motion, side=input_data.side,
+topic_analysis=topic_analysis, stance_model=stance_model, )
+candidate_arguments = argument_generator( motion=input_data.motion,
+side=input_data.side, topic_analysis=topic_analysis,
+stance_model=stance_model, judging_criterion=judging_criterion, )
+selected_arguments = argument_selector( motion=input_data.motion,
+side=input_data.side, judging_criterion=judging_criterion,
+candidate_arguments=candidate_arguments, ) first_speech = speech_writer(
+motion=input_data.motion, side=input_data.side,
+topic_analysis=topic_analysis, stance_model=stance_model,
+judging_criterion=judging_criterion,
+selected_arguments=selected_arguments, ) return OpeningStatementResult(
+motion=input_data.motion, side=input_data.side,
+topic_analysis=topic_analysis, stance_model=stance_model,
+judging_criterion=judging_criterion,
+candidate_arguments=candidate_arguments,
+selected_arguments=selected_arguments, first_speech=first_speech, )
+
+---PAGE 11---
+九、模块级Prompt版本（Python/LLM⼯作流适⽤）
+如果你的实现不是纯规则，⽽是：
+• Python+LLM
+• Python+Promptworkflow
+• Python+LangChain/LangGraph/LlamaIndex/⾃定义调⽤
+那么下⾯这些prompt可以直接作为节点提⽰词。
+13. prompt
+motion_parser
+text
+代码块
+1 你是辩题解析模块。输⼊⼀个中⽂辩题与持⽅，请输出结构化结果，不要写成散⽂。任务：1. 判断辩
+题类型：value / policy / comparative / causal / prediction / mixed2. 提取关键词与
+关键短语3. 识别潜在歧义或定义争议4. 给出本题真正的核⼼冲突5. 预测对⽅最可能的3条论证路径
+输出必须是 JSON，字段包括：motion_type, keywords, key_phrases, ambiguities,
+core_clash, opponent_paths
+14. prompt
+burden_builder
+text
+代码块
+1 你是⽴场建模模块。根据辩题、持⽅和辩题分析结果，明确本⽅的举证责任。任务：1. 明确本⽅⽴场
+2. 列出本⽅必须证明的内容3. 列出本⽅不需要证明的内容4. 提出本⽅战略重点5. 列出本⽅最主要
+的⻛险点输出必须是 JSON，字段包括：side_position, burden_of_proof,
+unnecessary_burdens, strategic_focus, major_risks
+15. prompt
+criterion_builder
+text
+代码块
+1 你是评判标准模块。根据辩题与本⽅⽴场，建⽴最有利且不循环论证的评判标准。要求：1. 输出⼀句
+
+---PAGE 12---
+标准陈述2. 输出2-4个评价维度3. 对每个维度给出简要解释4. 标准必须适合辩论场景，不能空泛，
+不能直接偷渡结论输出必须是 JSON，字段包括：criterion_statement, dimensions,
+explanation
+16. prompt
+argument_generator
+text
+代码块
+1 你是论点⽣成模块。请基于辩题、持⽅、辩题分析、本⽅⽴场和评判标准，⽣成⾄少4个候选论点。每
+个论点必须包含：- id- claim- dimension- warrant- mechanism- example_directions-
+likely_attack- rebuttal- strength_score要求：1. 每个论点必须对应不同或可区分的评判维
+度2. 不要⽣成只是换⼀种说法的重复论点3. 论点必须有机制，不要只喊⼝号4. 输出 JSON 数组
+17. prompt
+argument_selector
+text
+代码块
+1 你是论点筛选模块。你将从候选论点中选出最适合⼀辩稿的2到3个。筛选标准：1. 与评判标准⾼度相
+关2. 相互之间不重复3. 容易⼝头表达4. 防守性强5. 能形成清晰的⼀辩结构输出 JSON 数组，只保
+留⼊选论点。
+18. prompt
+speech_writer
+text
+代码块
+1 你是中⽂辩论⼀辩稿写作模块。请根据输⼊内容写⼀篇完整的⼀辩稿。要求：1. 必须包含： - 开
+场表态 - 概念界定 - 评判标准 - 2-3个核⼼论点 - 结尾总结2. 语⾔必须适合⼝头表达
+3. 逻辑要紧凑，避免空泛抒情4. 每个论点展开后都要扣回辩题输出 JSON：{ "title": "...",
+"speech_text": "...", "outline": ["...", "..."]}
+
+---PAGE 13---
+⼗、推荐的Python⼯程⽬录结构
+这是把你原来的TypeScript项⽬结构改成Python版本后的建议。
+19.ProjectStructure
+text
+代码块
+1 debate_opening_agent/├── app/│ ├── __init__.py│ ├── models/│ │ └──
+debate.py│ ├── modules/│ │ ├── motion_parser.py│ │ ├──
+burden_builder.py│ │ ├── criterion_builder.py│ │ ├──
+argument_generator.py│ │ ├── argument_selector.py│ │ └──
+speech_writer.py│ ├── prompts/│ │ ├── motion_parser_prompt.py│ │
+├── burden_builder_prompt.py│ │ ├── criterion_builder_prompt.py│ │
+├── argument_generator_prompt.py│ │ ├── argument_selector_prompt.py│ │
+└── speech_writer_prompt.py│ ├── orchestrator/│ │ └──
+generate_opening_statement.py│ ├── validators/│ │ └──
+input_validator.py│ └── main.py├── tests/│ ├── test_motion_parser.py│
+├── test_argument_selector.py│ └── test_generate_opening_statement.py├──
+requirements.txt├── README.md└── pyproject.toml
+⼗⼀、给Python代码⽣成器的完整说明
+20.FullPythonCodex-ReadyInstruction
+text
+代码块
+1 Create a Python project called "debate_opening_agent".The project should
+implement an agent workflow that generates a Chinese debatefirst-speaker
+opening statement from:- motion: string- side: "pro" or "con"Required workflow
+modules:1. motion_parser2. burden_builder3. criterion_builder4.
+argument_generator5. argument_selector6. speech_writerRequirements:- Define
+strict Python data models for all intermediate structures.- Prefer Pydantic
+models for validation and serialization.- Use pure functions where possible.-
+The orchestrator function should be: generate_opening_statement(input_data:
+OpeningStatementInput) -> OpeningStatementResult- The final result must
+contain: motion, side, topic_analysis, stance_model, judging_criterion,
+candidate_arguments, selected_arguments, first_speech- The final speech must
+be written in Chinese.- Add input validation.- Add comments and tests.-
+
+---PAGE 14---
+Organize files into: modules/, prompts/, models/, orchestrator/, validators/,
+tests/- Make the output machine-readable JSON.
+⼗⼆、Python版核⼼接⼝定义建议
+如果你希望直接开始编码，下⾯是推荐的函数签名。
+1.输⼊校验
+python
+代码块
+1 def validate_input(input_data: OpeningStatementInput) -> None: ...
+2.模块函数签名
+python
+代码块
+1 def motion_parser(input_data: OpeningStatementInput) -> TopicAnalysis:
+...def burden_builder( motion: str, side: str, topic_analysis:
+TopicAnalysis,) -> StanceModel: ...def criterion_builder( motion: str,
+side: str, topic_analysis: TopicAnalysis, stance_model: StanceModel,) -
+> JudgingCriterion: ...def argument_generator( motion: str, side:
+str, topic_analysis: TopicAnalysis, stance_model: StanceModel,
+judging_criterion: JudgingCriterion,) -> list[CandidateArgument]: ...def
+argument_selector( motion: str, side: str, judging_criterion:
+JudgingCriterion, candidate_arguments: list[CandidateArgument],) ->
+list[CandidateArgument]: ...def speech_writer( motion: str, side:
+str, topic_analysis: TopicAnalysis, stance_model: StanceModel,
+judging_criterion: JudgingCriterion, selected_arguments:
+list[CandidateArgument],) -> FirstSpeech: ...
+3.总调度函数
+python
+代码块
+1 def generate_opening_statement( input_data: OpeningStatementInput,) ->
+
+---PAGE 15---
+OpeningStatementResult: ...
+⼗三、如果你要做“纯Python规则版”还是“Python+LLM
+版”
+你现在其实有两条实现路线：
+⽅案A：纯Python规则版
+特点：
+• 不依赖⼤模型
+• 可测试性强
+• 结构稳定
+• 输出质量中等
+• 更像“模板+规则引擎”
+适合：
+• 原型开发
+• 本地离线运⾏
+• 做⼯作流⻣架
+⽅案B：Python+LLM⼯作流版
+特点：
+• 输出质量⾼很多
+• 更像真正的辩论Agent
+• 每个模块通过Prompt驱动
+• 可搭配OpenAI/DeepSeek/Qwen/ClaudeAPI
+适合：
+• 真正想⽣成像样的⼀辩稿
+• 想在模块之间保留上下⽂
+• 后续扩展成完整辩论系统
+建议
+
+---PAGE 16---
+你这个任务本质上⾮常适合：
+Python+Pydantic+LLM+workfloworchestration
+也就是：
+• Python做⼯程⻣架
+• Pydantic做输⼊输出结构化
+• 每个模块调⽤⼀次LLM
+• orchestrator串联六个模块
+• 最后输出标准JSON
+⼗四、我建议你直接采⽤的Python技术栈
+如果你问我“最适合落地”的组合，我建议：
+• Python3.11+
+• Pydanticv2
+• pytest
+• OpenAISDK/兼容OpenAI接⼝的模型SDK
+• 可选：
+◦ LangChain（如果你希望快速搭建）
+◦ LangGraph（如果你想做更正式的⼯作流）
+◦ FastAPI（如果你要暴露接⼝）
+⼗五、你可以直接复制使⽤的Python版任务说明
+下⾯我给你⼀个更精炼的版本，适合你直接丢给代码⽣成模型。
+Python版精简任务说明
+text
+代码块
+1 请⽤ Python 实现⼀个“辩论开篇⽴论 Agent”。输⼊：- motion: str- side:
+Literal["pro", "con"]输出：- topic_analysis- stance_model- judging_criterion-
+candidate_arguments- selected_arguments- first_speech要求：1. 整体采⽤单
+
+---PAGE 17---
+orchestrator + 六模块 workflow： - motion_parser - burden_builder -
+criterion_builder - argument_generator - argument_selector -
+speech_writer2. 使⽤ Pydantic 定义以下数据模型： - OpeningStatementInput -
+TopicAnalysis - StanceModel - JudgingCriterion - CandidateArgument -
+FirstSpeech - OpeningStatementResult3. 提供主函数：
+generate_opening_statement(input_data: OpeningStatementInput) ->
+OpeningStatementResult4. 每个模块尽量实现为纯函数。5. 添加输⼊校验： - motion 不能
+为空 - side 只能是 "pro" 或 "con"6. 输出必须可序列化为 JSON。7. final speech 必须
+为中⽂，且适合辩论⼀辩⼝头表达。8. ⼯程⽬录建议包含： - models/ - modules/ -
+prompts/ - orchestrator/ - validators/ - tests/9. 为每个模块添加必要注释。
+10. 为 orchestrator、motion_parser、argument_selector 编写单元测试。

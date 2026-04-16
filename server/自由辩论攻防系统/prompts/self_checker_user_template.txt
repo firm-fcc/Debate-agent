@@ -1,0 +1,34 @@
+﻿请检查以下辩论回答质量与行动模式执行情况。
+
+DebateState:
+{debate_state}
+
+SituationAnalysis:
+{situation_analysis}
+
+TurnActionDecision:
+{turn_action_decision}
+
+ResponseBudget:
+{response_budget}
+
+StrategyDecision:
+{strategy_decision}
+
+GeneratedResponse:
+{generated_response}
+
+请按以下 JSON 输出：
+{
+  "directly_answered_opponent": true,
+  "strategy_alignment": "HIGH",
+  "primary_strategy_executed": true,
+  "secondary_strategy_executed": false,
+  "focus_ok": true,
+  "off_topic": false,
+  "repetitive": false,
+  "advancement_relevance": "HIGH",
+  "initiative_execution_quality": "HIGH",
+  "agenda_shift_success_likelihood": "MEDIUM",
+  "revision_suggestions": []
+}

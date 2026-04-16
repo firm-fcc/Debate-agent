@@ -1,0 +1,947 @@
+{
+  "state": {
+    "topic": "大学生在学习和写作过程中应用AI的弊大于利",
+    "side": "con",
+    "round_index": 2,
+    "debate_format": "free_debate",
+    "history": [
+      {
+        "speaker": "pro",
+        "text": "AI能快速提供资料和写作建议，提升产出效率。"
+      },
+      {
+        "speaker": "con",
+        "text": "效率并不自动转化为理解与原创能力，教育目标不能被速度替代。"
+      }
+    ],
+    "opponent_main_claims": [],
+    "self_main_claims": [],
+    "unresolved_issues": [],
+    "judge_criteria": [],
+    "resolved_issues": [],
+    "opponent_vulnerabilities": [],
+    "self_vulnerabilities": [],
+    "repeated_points": [],
+    "missed_attacks": [],
+    "recent_strategies": [],
+    "self_last_utterance": "效率提升不等于学习质量提升，关键能力是否被替代才是核心。",
+    "opponent_utterance": "AI能显著提高学习和写作效率，帮助大学生把时间投入更高阶思考，因此利大于弊。"
+  },
+  "analysis": {
+    "state_summary": "当前争论聚焦效率与学习质量关系",
+    "task_type": "OFFENSE",
+    "opponent_core_claim": "效率提升可转化为高阶思考",
+    "claim_type": "CAUSAL_ARGUMENT",
+    "main_clash_point": "效率是否稳定转化学习效果",
+    "opponent_vulnerability": "缺少中间因果链",
+    "self_priority": "攻击因果跳跃并拉回教育目标",
+    "threat_level": "MEDIUM",
+    "novelty_level": "LOW",
+    "urgency_level": "MEDIUM",
+    "response_necessity": "MEDIUM",
+    "recommended_response_mode": "SHORT",
+    "recommended_max_points": 1,
+    "recommended_word_budget": {
+      "min": 40,
+      "max": 80
+    },
+    "response_obligation": "BRIEF",
+    "initiative_opportunity": "HIGH",
+    "initiative_risk": "LOW",
+    "self_best_advancement_point": "学习质量优先于完成速度",
+    "opponent_unanswered_burden": "请证明节省时间会稳定转化为高阶思考",
+    "framing_opportunity": "MAIN_CLASH",
+    "judge_priority_opportunity": "HIGH"
+  },
+  "turn_action_decision": {
+    "turn_action_mode": "ADVANCE_WITH_BRIEF_RESPONSE",
+    "initiative_level": "HIGH",
+    "should_introduce_new_pressure": true,
+    "advancement_type": "FORCE_UNANSWERED_QUESTION",
+    "advancement_goal": "请证明节省时间会稳定转化为高阶思考",
+    "response_obligation": "BRIEF",
+    "rationale": "对方本轮只需简短处理，更适合把主体资源用于主动推进。"
+  },
+  "budget": {
+    "response_mode": "STANDARD",
+    "word_min": 40,
+    "word_max": 80,
+    "max_points": 1,
+    "max_sentences": 4,
+    "estimated_time_sec": 30,
+    "allow_example": true,
+    "allow_definition": false,
+    "allow_new_attack_line": false,
+    "allow_history_recap": false,
+    "verbosity_penalty": "MEDIUM",
+    "budget_reason": "本轮触及主战场，需要完整但克制的反驳。",
+    "turn_action_mode": "ADVANCE_WITH_BRIEF_RESPONSE",
+    "advancement_slot": true,
+    "response_share_hint": "BRIEF",
+    "advancement_share_hint": "PRIMARY"
+  },
+  "decision": {
+    "candidate_strategies": [
+      {
+        "name": "ATTACK_CAUSAL_CHAIN",
+        "score": 0.9,
+        "reason": "对方因果链缺失"
+      },
+      {
+        "name": "SHIFT_JUDGE_STANDARD",
+        "score": 0.82,
+        "reason": "可把裁判标准拉回学习质量"
+      }
+    ],
+    "selected_primary_strategy": "LIMIT_SCOPE_OF_CLAIM",
+    "selected_secondary_strategy": null,
+    "selected_advancement_strategy": "SHIFT_TO_JUDGE_PRIORITY",
+    "selected_secondary_advancement_strategy": "FORCE_UNANSWERED_QUESTION",
+    "selection_reason": "先短回应因果漏洞，再推进裁判标准与举证责任",
+    "execution_focus": [
+      "短回应对方核心因果主张",
+      "推进学习质量优先的裁判标准",
+      "压出对方未回答的举证责任"
+    ],
+    "avoid": [
+      "重复历史背景"
+    ],
+    "candidate_groups": [
+      {
+        "group_id": "ADVANCEMENT_PRESSURE",
+        "score": 0.9,
+        "reason": "本轮推进优先，应优先召回推进施压组；行动决策已给出推进目标，推进组需保留"
+      },
+      {
+        "group_id": "FRAME_CONTROL",
+        "score": 0.72,
+        "reason": "当前存在框架机会，适合框架控制组；裁判优先标准可争夺，框架控制组加权"
+      },
+      {
+        "group_id": "REBUT_UNDERCUT",
+        "score": 0.6,
+        "reason": "当前是因果型主张，拆解因果链更关键"
+      }
+    ],
+    "strategy_summary_pool": [
+      {
+        "strategy_id": "LIMIT_SCOPE_OF_CLAIM",
+        "name": "限定命题范围",
+        "stage": [
+          "opening",
+          "argumentation"
+        ],
+        "function": "frame",
+        "scheme_type": "definition_argument",
+        "target_component": [
+          "claim"
+        ],
+        "goal": "迫使对方将过强、过宽或绝对化的结论缩窄到可辩护的范围内，从而降低其论证负担并暴露边界条件。",
+        "applicable_when": [
+          "对方使用所有、必然、总是、完全等绝对化表达",
+          "对方从局部现象推出普遍结论"
+        ],
+        "tags": [
+          "claim-scope",
+          "opening",
+          "framing",
+          "qualification"
+        ],
+        "group_id": "FRAME_CONTROL"
+      },
+      {
+        "strategy_id": "DEMAND_DEFINITION",
+        "name": "要求定义",
+        "stage": [
+          "opening",
+          "argumentation"
+        ],
+        "function": "clarify",
+        "scheme_type": "definition_argument",
+        "target_component": [
+          "claim",
+          "warrant"
+        ],
+        "goal": "澄清关键术语的含义，防止对方利用模糊概念、偷换定义或宽泛价值词汇来支撑结论。",
+        "applicable_when": [
+          "核心术语存在明显歧义",
+          "对方使用价值色彩强但边界不明的词语",
+          "双方对同一术语可能采用不同理解"
+        ],
+        "tags": [
+          "definition",
+          "opening",
+          "clarification",
+          "semantic"
+        ],
+        "group_id": "FRAME_CONTROL"
+      },
+      {
+        "strategy_id": "DEMAND_CRITERION",
+        "name": "要求评判标准",
+        "stage": [
+          "opening",
+          "argumentation"
+        ],
+        "function": "frame",
+        "scheme_type": "pragmatic_argument",
+        "target_component": [
+          "warrant",
+          "claim"
+        ],
+        "goal": "要求对方明确比较或评价所依据的标准，避免在效率、公平、风险、权利等维度之间任意切换。",
+        "applicable_when": [
+          "对方声称某方案更好却未说明按什么标准更好",
+          "对方在不同评价维度之间切换"
+        ],
+        "tags": [
+          "criterion",
+          "opening",
+          "framing",
+          "comparison"
+        ],
+        "group_id": "FRAME_CONTROL"
+      },
+      {
+        "strategy_id": "LOCK_BURDEN_OF_PROOF",
+        "name": "固定举证责任",
+        "stage": [
+          "opening",
+          "argumentation"
+        ],
+        "function": "frame",
+        "scheme_type": "dialogue_rule",
+        "target_component": [
+          "burden",
+          "dialogue_move"
+        ],
+        "goal": "明确主张方应承担初始举证责任，防止对方通过要求反方先证伪来逃避证明自身主张。",
+        "applicable_when": [
+          "对方提出积极主张却要求你先反证",
+          "对方将无证据状态包装成默认正确"
+        ],
+        "tags": [
+          "burden",
+          "opening",
+          "dialogue",
+          "proof"
+        ],
+        "group_id": "FRAME_CONTROL"
+      },
+      {
+        "strategy_id": "SEPARATE_FACT_VALUE",
+        "name": "区分事实争议与价值争议",
+        "stage": [
+          "opening",
+          "argumentation"
+        ],
+        "function": "clarify",
+        "scheme_type": "dialogue_management",
+        "target_component": [
+          "claim",
+          "warrant"
+        ],
+        "goal": "将事实层与规范层拆开，避免对方用价值判断替代事实证明，或用事实成立直接跳到应然结论。",
+        "applicable_when": [
+          "对方把事实判断和价值判断混合在一起",
+          "对方从‘是’直接跳到‘应当’"
+        ],
+        "tags": [
+          "fact-value",
+          "opening",
+          "clarification",
+          "normative"
+        ],
+        "group_id": "FRAME_CONTROL"
+      },
+      {
+        "strategy_id": "ATTACK_CAUSAL_LINK",
+        "name": "攻击因果链",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "undercut",
+        "scheme_type": "causal_argument",
+        "target_component": [
+          "warrant",
+          "inference"
+        ],
+        "goal": "指出对方把相关性、时间先后或局部现象误当作因果证明，从而削弱其从前提到结论的推导力。",
+        "applicable_when": [
+          "对方明确主张A导致B",
+          "对方依赖未经证明的因果链",
+          "对方的政策主张建立在关键因果关系上"
+        ],
+        "tags": [
+          "causality",
+          "undercut",
+          "argumentation",
+          "offense"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "RAISE_CONFOUNDER",
+        "name": "提出第三变量",
+        "stage": [
+          "argumentation"
+        ],
+        "function": "undercut",
+        "scheme_type": "causal_argument",
+        "target_component": [
+          "inference",
+          "warrant"
+        ],
+        "goal": "通过提出可能同时影响双方变量的第三因素，削弱对方的直接因果推断。",
+        "applicable_when": [
+          "对方从A与B的联动关系直接得出A导致B",
+          "存在合理的共同原因候选项"
+        ],
+        "tags": [
+          "causality",
+          "confounder",
+          "alternative-explanation",
+          "undercut"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "QUESTION_CAUSAL_DIRECTION",
+        "name": "质疑因果方向",
+        "stage": [
+          "argumentation"
+        ],
+        "function": "undercut",
+        "scheme_type": "causal_argument",
+        "target_component": [
+          "warrant",
+          "inference"
+        ],
+        "goal": "指出对方主张的因果方向可能倒置，削弱其从现象关联到方向性结论的推理。",
+        "applicable_when": [
+          "A与B之间存在双向影响可能",
+          "对方未说明时间顺序与作用路径"
+        ],
+        "tags": [
+          "causality",
+          "direction",
+          "undercut",
+          "inference"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "DEMAND_CAUSAL_MECHANISM",
+        "name": "要求机制证明",
+        "stage": [
+          "argumentation"
+        ],
+        "function": "challenge",
+        "scheme_type": "causal_argument",
+        "target_component": [
+          "warrant",
+          "backing"
+        ],
+        "goal": "要求对方说明从原因到结果的中间作用机制，避免停留在表面相关或经验印象层面。",
+        "applicable_when": [
+          "对方提出因果主张但没有解释机制",
+          "关键结论依赖多个中间环节"
+        ],
+        "tags": [
+          "causality",
+          "mechanism",
+          "challenge",
+          "argumentation"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "PROVIDE_ALTERNATIVE_EXPLANATION",
+        "name": "给出替代解释",
+        "stage": [
+          "argumentation"
+        ],
+        "function": "rebut",
+        "scheme_type": "causal_argument",
+        "target_component": [
+          "inference",
+          "claim"
+        ],
+        "goal": "通过提供与对方不同但同样能解释现象的模型，削弱其解释的唯一性与优越性。",
+        "applicable_when": [
+          "对方把自己的解释呈现为唯一解释",
+          "你能提出更简洁或更符合证据的竞争解释"
+        ],
+        "tags": [
+          "alternative-explanation",
+          "causality",
+          "rebut",
+          "model-competition"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "POINT_OUT_BOUNDARY_CONDITION",
+        "name": "指出边界条件",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "challenge",
+        "scheme_type": "causal_argument",
+        "target_component": [
+          "claim"
+        ],
+        "goal": "指出对方的因果主张只在特定条件下成立，反击其将条件性关系外推为普遍规律。",
+        "applicable_when": [
+          "对方将局部经验推广到所有场景",
+          "某因果关系明显依赖特定背景条件"
+        ],
+        "tags": [
+          "causality",
+          "boundary",
+          "qualification",
+          "argumentation"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "ATTACK_FALSE_ANALOGY",
+        "name": "攻击错误类比",
+        "stage": [
+          "argumentation"
+        ],
+        "function": "undercut",
+        "scheme_type": "analogy_argument",
+        "target_component": [
+          "warrant",
+          "inference"
+        ],
+        "goal": "指出对方依赖的类比在关键结构属性上并不相似，因此不能支持其推论。",
+        "applicable_when": [
+          "对方用一个相似案例类推出本案结论",
+          "类比对象在关键变量上存在明显差异"
+        ],
+        "tags": [
+          "analogy",
+          "false-analogy",
+          "undercut",
+          "comparison"
+        ],
+        "group_id": "REBUT_UNDERCUT"
+      },
+      {
+        "strategy_id": "ADVANCE_CORE_CLAIM",
+        "name": "推进核心主张",
+        "stage": [
+          "opening",
+          "argumentation",
+          "concluding"
+        ],
+        "function": "construct",
+        "scheme_type": "strategic_claim_building",
+        "target_component": [
+          "claim",
+          "warrant"
+        ],
+        "goal": "在回应对方之后，主动强化我方当前最核心的主张，使本轮不只是拆解对方，而是继续累积我方胜负判断所依赖的主轴论点。",
+        "applicable_when": [
+          "我方已有核心主张但在最近几轮中没有被清晰重申或推进",
+          "对方发言威胁有限，允许我方在简要回应后转入主动推进",
+          "当前争论已进入重复拆解阶段，需要重新让裁判记住我方主轴"
+        ],
+        "tags": [
+          "advance",
+          "core-claim",
+          "construct",
+          "agenda"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "REFOCUS_TO_STRONGEST_CLASH",
+        "name": "拉回最强主战场",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "frame",
+        "scheme_type": "strategic_refocusing",
+        "target_component": [
+          "dialogue_move",
+          "claim",
+          "warrant"
+        ],
+        "goal": "当对方把讨论带向枝节、个案或对其更有利的次级战场时，主动将争论拉回我方最有优势、最影响裁判判断的核心冲突点。",
+        "applicable_when": [
+          "对方试图通过细节争执分散主战场",
+          "当前讨论偏离最关键冲突点",
+          "我方在某一核心冲突点上明显更有优势"
+        ],
+        "tags": [
+          "advance",
+          "frame",
+          "main-clash",
+          "control"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "FORCE_UNANSWERED_QUESTION",
+        "name": "压出未回答问题",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "challenge",
+        "scheme_type": "burden_escalation",
+        "target_component": [
+          "burden",
+          "rebuttal",
+          "dialogue_move"
+        ],
+        "goal": "明确指出对方尚未回答的关键问题，并将其提升为下一轮必须承担的证明责任，从而主动设置后续议程。",
+        "applicable_when": [
+          "对方持续回避某个关键追问",
+          "某个未回答问题直接关系到其结论能否成立",
+          "我方希望通过一个集中问题给对方施加下轮压力"
+        ],
+        "tags": [
+          "advance",
+          "burden",
+          "question-pressure",
+          "agenda"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "SHIFT_TO_JUDGE_PRIORITY",
+        "name": "切换到裁判优先标准",
+        "stage": [
+          "opening",
+          "argumentation",
+          "concluding"
+        ],
+        "function": "frame",
+        "scheme_type": "comparative_evaluation",
+        "target_component": [
+          "warrant",
+          "claim",
+          "dialogue_move"
+        ],
+        "goal": "主动提出并强化一个更适合裁判决策的优先评价标准，使对方当前强调的局部利益、便利性或表面效果被降级处理。",
+        "applicable_when": [
+          "对方在某个局部标准上暂时占优，但该标准并非最应优先考虑",
+          "我方在更高位阶的评价标准上更有优势",
+          "争论需要从细节拉回到最终判断逻辑"
+        ],
+        "tags": [
+          "advance",
+          "judge",
+          "priority",
+          "frame",
+          "comparison"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "EXTEND_OUR_IMPACT",
+        "name": "扩展我方影响",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "construct",
+        "scheme_type": "impact_extension",
+        "target_component": [
+          "claim",
+          "warrant",
+          "backing"
+        ],
+        "goal": "在我方某一核心论点已初步成立后，进一步说明其影响范围、严重性、长期性或制度含义，使其在比较中占据更大权重。",
+        "applicable_when": [
+          "我方已有一个相对稳固的核心点，但其影响尚未被充分展开",
+          "对方在局部事实上争执，但忽略了我方论点的更大后果",
+          "当前进入影响比较阶段，需要提升我方论点分量"
+        ],
+        "tags": [
+          "advance",
+          "impact",
+          "construct",
+          "weighing"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "BUILD_POSITIVE_ALTERNATIVE",
+        "name": "建立正面替代路径",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "construct",
+        "scheme_type": "practical_alternative",
+        "target_component": [
+          "claim",
+          "warrant",
+          "rebuttal"
+        ],
+        "goal": "不只是批评对方方案或主张存在问题，还主动提出一个更合理、更可行或更符合题目目标的替代路径，从而提升我方建设性与可判性。",
+        "applicable_when": [
+          "对方方案存在明显缺陷，但我方不能只停留在否定层面",
+          "题目涉及政策、制度、实践路径比较",
+          "我方已有可以简要说明的替代方案或替代解释"
+        ],
+        "tags": [
+          "advance",
+          "alternative",
+          "construct",
+          "policy"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "FORCE_DILEMMA",
+        "name": "制造两难压力",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "challenge",
+        "scheme_type": "dilemma_argument",
+        "target_component": [
+          "claim",
+          "warrant",
+          "rebuttal"
+        ],
+        "goal": "将对方立场压缩为两个主要选项，并指出无论对方接受哪一个，都将付出明显代价或削弱其原先结论，从而制造高压回应环境。",
+        "applicable_when": [
+          "对方立场内部存在两种不完全兼容的解释路径",
+          "对方想同时保留两个互相张力很大的优点",
+          "我方可以通过压缩选项来暴露其取舍成本"
+        ],
+        "tags": [
+          "advance",
+          "dilemma",
+          "pressure",
+          "challenge"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      },
+      {
+        "strategy_id": "RESPOND_THEN_ADVANCE",
+        "name": "回应后转推进",
+        "stage": [
+          "argumentation",
+          "concluding"
+        ],
+        "function": "rebut",
+        "scheme_type": "hybrid_turn_management",
+        "target_component": [
+          "rebuttal",
+          "dialogue_move",
+          "claim"
+        ],
+        "goal": "先用最小成本处理对方本轮攻击，再立刻转入我方主动推进动作，避免整轮都被对方节奏牵着走。",
+        "applicable_when": [
+          "对方本轮攻击需要回应，但威胁不足以占满整个回合",
+          "我方希望在自由辩中兼顾回应与主动推进",
+          "本轮既不能完全跳过对方，也不能只停留在反驳"
+        ],
+        "tags": [
+          "advance",
+          "hybrid",
+          "rebut",
+          "turn-control"
+        ],
+        "group_id": "ADVANCEMENT_PRESSURE"
+      }
+    ]
+  },
+  "selected_cards": [
+    {
+      "strategy_id": "LIMIT_SCOPE_OF_CLAIM",
+      "name": "限定命题范围",
+      "stage": [
+        "opening",
+        "argumentation"
+      ],
+      "function": "frame",
+      "scheme_type": "definition_argument",
+      "target_component": [
+        "claim"
+      ],
+      "goal": "迫使对方将过强、过宽或绝对化的结论缩窄到可辩护的范围内，从而降低其论证负担并暴露边界条件。",
+      "applicable_when": [
+        "对方使用所有、必然、总是、完全等绝对化表达",
+        "对方从局部现象推出普遍结论"
+      ],
+      "not_applicable_when": [
+        "对方已经主动承认边界条件",
+        "对方的命题本身就是明确限定条件下的命题"
+      ],
+      "triggers": [
+        "所有",
+        "必然",
+        "总是",
+        "完全",
+        "任何情况下"
+      ],
+      "critical_questions": [
+        "你的结论适用于哪些具体条件？",
+        "是否存在明显反例使绝对化表述不能成立？",
+        "你的证据能支持普遍性结论，还是只能支持有限情形？"
+      ],
+      "execution_steps": [
+        "抓取对方绝对化用语",
+        "要求其说明适用边界",
+        "提出潜在反例或例外情形",
+        "迫使其从普遍命题退到有限命题"
+      ],
+      "language_pattern": [
+        "你这里说的是‘{absolute_term}’，那是不是意味着在所有情形下都成立？",
+        "你的证据最多支持{narrow_scope}，还不足以推出{broad_scope}。",
+        "如果存在{exception_case}，那你的原命题就需要缩限。"
+      ],
+      "counter_move_risk": [
+        "对方可能迅速改口为较弱主张",
+        "对方可能说绝对表述只是修辞"
+      ],
+      "evidence_requirement": {
+        "need_counterexample": true,
+        "need_alternative_explanation": false,
+        "need_empirical_support": "preferred",
+        "need_definition": false,
+        "need_comparison_case": false,
+        "need_source_check": false
+      },
+      "risks": [
+        "如果没有具体反例支撑，容易停留在形式质疑",
+        "可能让对方轻松通过缩限主张止损"
+      ],
+      "success_signal": [
+        "对方主动缩窄命题范围",
+        "对方不再使用绝对化措辞",
+        "评委或听众开始关注边界条件"
+      ],
+      "tags": [
+        "claim-scope",
+        "opening",
+        "framing",
+        "qualification"
+      ],
+      "group_id": "FRAME_CONTROL"
+    },
+    {
+      "strategy_id": "FORCE_UNANSWERED_QUESTION",
+      "name": "压出未回答问题",
+      "stage": [
+        "argumentation",
+        "concluding"
+      ],
+      "function": "challenge",
+      "scheme_type": "burden_escalation",
+      "target_component": [
+        "burden",
+        "rebuttal",
+        "dialogue_move"
+      ],
+      "goal": "明确指出对方尚未回答的关键问题，并将其提升为下一轮必须承担的证明责任，从而主动设置后续议程。",
+      "applicable_when": [
+        "对方持续回避某个关键追问",
+        "某个未回答问题直接关系到其结论能否成立",
+        "我方希望通过一个集中问题给对方施加下轮压力"
+      ],
+      "not_applicable_when": [
+        "该问题其实是边缘问题，不影响主结论",
+        "对方已经给出过较明确回答",
+        "当前轮次更需要先修复我方漏洞"
+      ],
+      "triggers": [
+        "对方绕开关键追问",
+        "对方反复回到结论但不补关键中间论证",
+        "对方不断转移话题"
+      ],
+      "critical_questions": [
+        "对方到现在究竟没有回答哪一个最关键问题？",
+        "这个问题是否足以影响其论证闭环？",
+        "把它明确点出来，能否改变下轮议程？"
+      ],
+      "execution_steps": [
+        "指出对方虽然重复了结论，但没有回答关键问题",
+        "用一句话压缩出该未回答问题",
+        "说明该问题为何是其结论成立的必要条件",
+        "将其转化为对方下一轮无法绕开的举证压力"
+      ],
+      "language_pattern": [
+        "你说了很多，但到现在没有回答一个关键问题：{unanswered_question}。",
+        "只要这个问题不回答，你的结论就缺少关键一环。",
+        "所以下一轮请你正面说明：{unanswered_question}。"
+      ],
+      "counter_move_risk": [
+        "对方可能声称自己已经间接回答",
+        "对方可能反过来抛出新的追问转移焦点"
+      ],
+      "evidence_requirement": {
+        "need_counterexample": false,
+        "need_alternative_explanation": false,
+        "need_empirical_support": "preferred",
+        "need_definition": false,
+        "need_comparison_case": false,
+        "need_source_check": false
+      },
+      "risks": [
+        "如果问题压得不够关键，会显得像程序性追问",
+        "若表述过长，会削弱压力感"
+      ],
+      "success_signal": [
+        "对方下一轮被迫直接回答该问题",
+        "评委或听众意识到对方论证存在未补环节",
+        "后续讨论围绕该问题集中展开"
+      ],
+      "tags": [
+        "advance",
+        "burden",
+        "question-pressure",
+        "agenda"
+      ],
+      "group_id": "ADVANCEMENT_PRESSURE"
+    },
+    {
+      "strategy_id": "SHIFT_TO_JUDGE_PRIORITY",
+      "name": "切换到裁判优先标准",
+      "stage": [
+        "opening",
+        "argumentation",
+        "concluding"
+      ],
+      "function": "frame",
+      "scheme_type": "comparative_evaluation",
+      "target_component": [
+        "warrant",
+        "claim",
+        "dialogue_move"
+      ],
+      "goal": "主动提出并强化一个更适合裁判决策的优先评价标准，使对方当前强调的局部利益、便利性或表面效果被降级处理。",
+      "applicable_when": [
+        "对方在某个局部标准上暂时占优，但该标准并非最应优先考虑",
+        "我方在更高位阶的评价标准上更有优势",
+        "争论需要从细节拉回到最终判断逻辑"
+      ],
+      "not_applicable_when": [
+        "题目或规则已明确唯一标准且无法合理重构",
+        "我方尚未准备好支撑替代优先标准",
+        "当前轮次必须先处理具体事实争议"
+      ],
+      "triggers": [
+        "对方反复强调效率、便利、成本、短期收益",
+        "争论停留在次级价值层面",
+        "需要把裁判注意力拉向更高权重的判断标准"
+      ],
+      "critical_questions": [
+        "裁判最终应该优先看什么，而不是次要看什么？",
+        "对方依赖的标准是否只是局部有利标准？",
+        "如果改用更高优先级标准，双方胜负会如何变化？"
+      ],
+      "execution_steps": [
+        "承认对方当前点可能在局部维度上有一定成立空间",
+        "明确指出该维度不是最终优先标准",
+        "提出我方更高位阶的评价标准",
+        "说明在该标准下，判断应转向我方优势"
+      ],
+      "language_pattern": [
+        "这题不能只看{local_criterion}，更要看{higher_criterion}。",
+        "如果把判断标准放回{higher_criterion}，你前面的优势就不是决定性的。"
+      ],
+      "counter_move_risk": [
+        "对方可能质疑你凭什么提升该标准优先级",
+        "对方可能尝试把两个标准并列化以减弱你的优势"
+      ],
+      "evidence_requirement": {
+        "need_counterexample": false,
+        "need_alternative_explanation": false,
+        "need_empirical_support": "preferred",
+        "need_definition": true,
+        "need_comparison_case": true,
+        "need_source_check": false
+      },
+      "risks": [
+        "如果没有说明优先级依据，会显得主观重设规则",
+        "若裁判不接受标准升级，你的推进会失效"
+      ],
+      "success_signal": [
+        "裁判开始按我方提出的优先标准比较双方",
+        "对方不得不解释为何其标准应更重要",
+        "局部优势被重新降级为非决定性因素"
+      ],
+      "tags": [
+        "advance",
+        "judge",
+        "priority",
+        "frame",
+        "comparison"
+      ],
+      "group_id": "ADVANCEMENT_PRESSURE"
+    }
+  ],
+  "plan": {
+    "opening_move": "你这个因果链最关键的一步还没有被证明。",
+    "direct_response": "效率提升不等于必然发生高阶思考。",
+    "target_points": [
+      "效率与质量之间缺中间机制"
+    ],
+    "advancement_move": "把判断标准拉回学习质量与独立能力提升，而不是完成速度。",
+    "burden_push": "请你直接证明为什么节省时间会稳定转化为高阶思考。",
+    "judge_frame_shift": "评判应优先看能力成长，而非短期效率。",
+    "rebuttal_structure": [
+      "短回应",
+      "推进标准",
+      "压举证责任"
+    ],
+    "closing_move": "在这个标准下，你的结论还站不住。",
+    "avoid": [
+      "长篇复述对方观点"
+    ]
+  },
+  "response": "你这轮最大的缺口是没证明效率提升会稳定转化为高阶思考。我们把判断标准拉回学习质量与独立能力成长，请你正面回答这个关键举证责任。",
+  "self_check": {
+    "directly_answered_opponent": true,
+    "strategy_alignment": "HIGH",
+    "within_word_budget": true,
+    "within_sentence_budget": true,
+    "within_point_budget": true,
+    "estimated_word_count": 63,
+    "estimated_sentence_count": 2,
+    "estimated_speaking_time_sec": 18,
+    "redundancy_level": "LOW",
+    "new_information_density": "HIGH",
+    "over_explained": false,
+    "efficiency_score": 0.92,
+    "turn_action_mode_followed": true,
+    "response_obligation_satisfied": true,
+    "advancement_move_present": false,
+    "advancement_relevance": "HIGH",
+    "initiative_execution_quality": "HIGH",
+    "agenda_shift_success_likelihood": "MEDIUM",
+    "problems": [],
+    "suggested_fix": "",
+    "responded_to_core_claim": true,
+    "primary_strategy_executed": true,
+    "secondary_strategy_executed": true,
+    "focus_ok": true,
+    "off_topic": false,
+    "repetitive": false,
+    "overall_score": 0.92,
+    "revision_suggestions": []
+  },
+  "run_metrics": {
+    "elapsed_sec": 0.004,
+    "token_usage": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "request_count": 6
+    }
+  }
+}

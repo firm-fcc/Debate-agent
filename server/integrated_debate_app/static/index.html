@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI 辩论对话台</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Live Debate</p>
+          <h1>真人与 AI 实时辩论</h1>
+          <p class="subtitle">点击开始发言后，系统会持续录音。连续 10 秒没有说话，就自动结束本轮发言，送给 AI 思考并回复。</p>
+        </div>
+        <div class="stage-panel">
+          <video id="stageVideo" class="stage-video" src="/assets/silent.mp4" autoplay muted loop playsinline></video>
+          <div class="stage-overlay">
+            <span id="stageBadge" class="badge badge-idle">空闲</span>
+            <p id="stageHint">等待开始本轮辩论</p>
+          </div>
+          <audio id="aiAudioPlayer" class="audio-player" controls preload="none"></audio>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="sidebar card">
+          <div class="section-head">
+            <p class="section-kicker">设置</p>
+            <h2>辩论参数</h2>
+          </div>
+
+          <label class="field">
+            <span>辩题</span>
+            <textarea id="topicInput" rows="4" placeholder="请输入本场辩题，例如：大学生在学习和写作过程中应用 AI 的利大于弊"></textarea>
+          </label>
+
+          <label class="field">
+            <span>AI 立场</span>
+            <select id="sideSelect">
+              <option value="pro">正方</option>
+              <option value="con">反方</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Session ID</span>
+            <input id="sessionIdInput" readonly>
+          </label>
+
+          <label class="field">
+            <span>音色</span>
+            <input id="voiceInput" value="Cherry" placeholder="例如：Cherry">
+          </label>
+
+          <div class="button-group">
+            <button id="newSessionBtn" class="ghost-btn">新建会话</button>
+            <button id="generateOpeningBtn" class="secondary-btn">让 AI 先开篇</button>
+          </div>
+
+          <div class="status-card">
+            <p class="mini-label">当前状态</p>
+            <p id="recordStatus" class="status-text">还没有开始发言。</p>
+            <p id="silenceStatus" class="status-subtext">开始发言后，连续静音 10 秒会自动结束。</p>
+          </div>
+
+          <div class="button-group vertical">
+            <button id="startRecordBtn" class="primary-btn">开始发言</button>
+            <button id="stopRecordBtn" class="secondary-btn" disabled>立即结束本轮发言</button>
+          </div>
+
+          <div class="preview-card">
+            <p class="mini-label">最近录音</p>
+            <audio id="recordedAudioPreview" class="audio-player" controls preload="none"></audio>
+          </div>
+        </aside>
+
+        <section class="chat-panel card">
+          <div class="section-head">
+            <p class="section-kicker">对话</p>
+            <h2>辩论聊天框</h2>
+          </div>
+
+          <div id="chatFeed" class="chat-feed">
+            <div class="empty-state" id="emptyState">
+              <p>先填写辩题，然后点击“开始发言”。</p>
+              <p>你的发言会在 10 秒静音后自动提交给 AI。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+请根据输入构建评判标准，输出 JudgingCriterion 对象。
+
+要求：
+1. 给出一句 criterion_statement。
+2. 给出 2-4 个 dimensions。
+3. 给出 explanation，逐条解释维度如何用于裁判比较。
+4. 标准不得直接偷渡结论，不能空泛。
+5. 必须使用中文内容。
+
+输入 JSON：
+{{INPUT_JSON}}
+
