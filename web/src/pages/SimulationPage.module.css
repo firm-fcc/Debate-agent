@@ -197,6 +197,16 @@
 
 .barLeft {
   justify-self: start;
+  align-self: stretch;
+}
+
+.barActionStack {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .barSpacer {
@@ -445,6 +455,11 @@
   justify-content: flex-end;
 }
 
+.statusStack {
+  display: grid;
+  gap: 8px;
+}
+
 .chatStream {
   min-height: 0;
   overflow-y: auto;
@@ -644,6 +659,10 @@
   .barCenter,
   .barSpacer {
     justify-items: center;
+  }
+
+  .barActionStack {
+    align-items: center;
   }
 }
 

@@ -33,12 +33,6 @@ export function AppHeader() {
           >
             全真模拟
           </NavLink>
-          <NavLink
-            className={({ isActive }) => `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`}
-            to="/report"
-          >
-            战术分析
-          </NavLink>
         </nav>
 
         <div className={styles.modelSummary}>

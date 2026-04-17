@@ -1,0 +1,650 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  padding: 22px;
+  background: rgba(4, 10, 18, 0.46);
+  backdrop-filter: blur(10px);
+  overflow: auto;
+}
+
+.panel {
+  width: min(100%, 1320px);
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+  border-radius: 30px;
+  background:
+    linear-gradient(145deg, rgba(12, 24, 40, 0.94), rgba(16, 30, 50, 0.88)),
+    rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 72px rgba(4, 10, 18, 0.3);
+  color: #edf3ff;
+}
+
+.hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.heroActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.title {
+  margin: 8px 0 0;
+  font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.summary {
+  max-width: 860px;
+  margin: 12px 0 0;
+  color: rgba(232, 240, 252, 0.82);
+  line-height: 1.8;
+}
+
+.heroMeta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.heroTag,
+.sectionEyebrow,
+.expandLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(230, 239, 252, 0.78);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 18px;
+}
+
+.column {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.summaryCard {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 22px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.04)),
+    rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.summaryCard strong,
+.phaseCard strong {
+  font-size: 1.08rem;
+}
+
+.summaryCard p,
+.phaseCard p {
+  margin: 0;
+  color: rgba(228, 237, 251, 0.76);
+  line-height: 1.75;
+}
+
+.block {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 26px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.04)),
+    rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.blockHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.blockHead h3,
+.clashSummary h3,
+.strategyHead h3 {
+  margin: 6px 0 0;
+  font-size: 1.16rem;
+}
+
+.chartGrid {
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.chartCard {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.chartHead {
+  display: grid;
+  gap: 6px;
+}
+
+.chartHead strong {
+  font-size: 1rem;
+}
+
+.chartHead span {
+  color: rgba(228, 237, 251, 0.72);
+  line-height: 1.7;
+}
+
+.chartLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(232, 240, 252, 0.82);
+  font-size: 0.84rem;
+}
+
+.legendDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+}
+
+.legendDotUser {
+  background: #ff8a61;
+}
+
+.legendDotAgent {
+  background: #6cb3ff;
+}
+
+.legendDotHeat {
+  background: rgba(255, 182, 127, 0.78);
+}
+
+.chartNotes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.chartNotesStack {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.noteCard {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.noteCard span,
+.noteCard p {
+  color: rgba(228, 237, 251, 0.72);
+  line-height: 1.7;
+  margin: 0;
+}
+
+.noteValue {
+  font-size: 1rem;
+}
+
+.strategyHead {
+  display: grid;
+  gap: 6px;
+}
+
+.dimensionList,
+.timelineNotes,
+.strategyList,
+.clashList,
+.evidenceGrid {
+  display: grid;
+  gap: 12px;
+}
+
+.dimensionRow,
+.timelineNote,
+.strategyRow,
+.phaseCard,
+.evidenceCard,
+.inlineEvidenceCard {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dimensionHead {
+  display: grid;
+  gap: 6px;
+}
+
+.dimensionHead span,
+.strategyHead span,
+.timelineNote p,
+.evidenceCard small,
+.inlineEvidenceMeta,
+.strategyBarGroup p,
+.clashSummary p,
+.clashTakeaway {
+  color: rgba(228, 237, 251, 0.72);
+  line-height: 1.7;
+}
+
+.dimensionBars,
+.strategyBars {
+  display: grid;
+  gap: 10px;
+}
+
+.radarSvg,
+.trendSvg {
+  width: 100%;
+  height: auto;
+}
+
+.radarRing {
+  fill: none;
+  stroke: rgba(228, 237, 251, 0.16);
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+}
+
+.radarAxis {
+  stroke: rgba(228, 237, 251, 0.18);
+  stroke-width: 1;
+}
+
+.radarAxisLabel {
+  fill: rgba(239, 245, 255, 0.88);
+  font-size: 12px;
+}
+
+.radarUserArea,
+.radarAgentArea {
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.radarUserArea {
+  fill: rgba(255, 136, 95, 0.18);
+  stroke: rgba(255, 136, 95, 0.98);
+}
+
+.radarAgentArea {
+  fill: rgba(102, 178, 255, 0.18);
+  stroke: rgba(102, 178, 255, 0.98);
+}
+
+.radarUserDot {
+  fill: #ff8a61;
+}
+
+.radarAgentDot {
+  fill: #6cb3ff;
+}
+
+.trendGrid {
+  stroke: rgba(228, 237, 251, 0.12);
+  stroke-width: 1;
+}
+
+.trendAxisLabel,
+.trendHeatValue,
+.trendPhaseLabel {
+  fill: rgba(235, 243, 255, 0.74);
+  font-size: 12px;
+}
+
+.trendHeatBar {
+  fill: rgba(255, 176, 121, 0.22);
+  stroke: rgba(255, 205, 170, 0.24);
+}
+
+.trendUserPath,
+.trendAgentPath {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trendUserPath {
+  stroke: rgba(255, 132, 98, 0.98);
+}
+
+.trendAgentPath {
+  stroke: rgba(102, 179, 255, 0.98);
+}
+
+.trendUserDot {
+  fill: #ff8a61;
+}
+
+.trendAgentDot {
+  fill: #6cb3ff;
+}
+
+.phaseCardGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.phaseMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.focusPills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.focusPill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(233, 241, 252, 0.82);
+  font-size: 0.8rem;
+}
+
+.dimensionMetric,
+.strategyBarGroup {
+  display: grid;
+  gap: 8px;
+}
+
+.dimensionMetric span,
+.strategyMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dimensionTrack,
+.strategyTrack {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dimensionUserFill,
+.dimensionAgentFill,
+.strategyUserFill,
+.strategyAgentFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+}
+
+.dimensionUserFill,
+.strategyUserFill {
+  background: linear-gradient(90deg, rgba(255, 124, 86, 0.96), rgba(255, 160, 120, 0.8));
+}
+
+.dimensionAgentFill,
+.strategyAgentFill {
+  background: linear-gradient(90deg, rgba(92, 165, 255, 0.94), rgba(120, 190, 255, 0.78));
+}
+
+.heatTable {
+  display: grid;
+  gap: 10px;
+}
+
+.heatRow {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.heatLabelCell {
+  display: grid;
+  gap: 6px;
+}
+
+.heatMetricGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.heatMetricCell {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 92px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.heatLabelCell span {
+  color: rgba(228, 237, 251, 0.72);
+  line-height: 1.7;
+}
+
+.heatLabelTitle {
+  font-size: 0.96rem;
+}
+
+.heatMetricLabel {
+  color: rgba(232, 240, 252, 0.72);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+}
+
+.heatMetricValue {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #f7fbff;
+}
+
+.clashCard {
+  padding: 0;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.clashSummary {
+  list-style: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  cursor: pointer;
+}
+
+.clashSummary::-webkit-details-marker {
+  display: none;
+}
+
+.clashBody {
+  display: grid;
+  gap: 14px;
+  padding: 0 18px 18px;
+}
+
+.clashColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.clashColumns p,
+.evidenceCard p,
+.inlineEvidenceCard p,
+.recommendationList li {
+  margin: 0;
+  line-height: 1.75;
+}
+
+.inlineEvidenceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.evidenceMeta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: rgba(228, 237, 251, 0.6);
+  font-size: 0.78rem;
+}
+
+.recommendationList {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 12px;
+}
+
+.comboCloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+}
+
+.comboBubble {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 14px;
+  text-align: center;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at top, rgba(255, 160, 120, 0.22), rgba(255, 255, 255, 0.06) 62%),
+    rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.comboBubble strong {
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.comboBubble span {
+  color: rgba(228, 237, 251, 0.72);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chartGrid,
+  .chartNotes {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+
+  .heroActions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 860px) {
+  .overlay {
+    padding: 12px;
+  }
+
+  .panel {
+    padding: 18px;
+    border-radius: 22px;
+  }
+
+  .summaryGrid,
+  .chartGrid,
+  .chartNotes,
+  .chartNotesStack,
+  .phaseCardGrid,
+  .clashColumns,
+  .inlineEvidenceGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .heatMetricGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .radarSvg,
+  .trendSvg {
+    min-height: 240px;
+  }
+}

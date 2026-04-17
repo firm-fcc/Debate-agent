@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type SupportState = 'supported' | 'unsupported';
-type RuntimeState = 'idle' | 'arming' | 'listening' | 'blocked' | 'error';
+type RuntimeState = 'idle' | 'listening' | 'blocked' | 'error';
 
 interface StartListeningOptions {
   autoRestart?: boolean;
@@ -37,7 +37,7 @@ function mapSpeechError(code?: string) {
     case 'no-speech':
       return {
         runtimeState: 'idle' as const,
-        message: '没有检测到语音输入'
+        message: ''
       };
     case 'aborted':
       return {
@@ -54,25 +54,24 @@ function mapSpeechError(code?: string) {
 
 export function useSpeechRecognition(language = 'zh-CN') {
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const armingRef = useRef(false);
-  const armingStopPendingRef = useRef(false);
   const manualStopRef = useRef(false);
   const autoRestartRef = useRef(false);
   const restartAttemptsRef = useRef(0);
-  const armResolveRef = useRef<((value: boolean) => void) | null>(null);
-  const armTimeoutRef = useRef<number | null>(null);
-  const armStopTimeoutRef = useRef<number | null>(null);
+  const runtimeStateRef = useRef<RuntimeState>('idle');
   const [runtimeState, setRuntimeState] = useState<RuntimeState>('idle');
   const [finalTranscript, setFinalTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [error, setError] = useState('');
   const [needsManualResume, setNeedsManualResume] = useState(false);
-  const [armed, setArmed] = useState(false);
 
   const supportState: SupportState = useMemo(
     () => (getRecognitionConstructor() ? 'supported' : 'unsupported'),
     []
   );
+
+  useEffect(() => {
+    runtimeStateRef.current = runtimeState;
+  }, [runtimeState]);
 
   useEffect(() => {
     const RecognitionConstructor = getRecognitionConstructor();
@@ -90,52 +89,6 @@ export function useSpeechRecognition(language = 'zh-CN') {
     recognition.onstart = () => {
       restartAttemptsRef.current = 0;
       setNeedsManualResume(false);
-
-      if (armingRef.current) {
-        setRuntimeState('arming');
-        setArmed(true);
-
-        window.clearTimeout(armTimeoutRef.current ?? undefined);
-        window.clearTimeout(armStopTimeoutRef.current ?? undefined);
-        armStopTimeoutRef.current = window.setTimeout(() => {
-          if (!recognitionRef.current || !armingRef.current) {
-            return;
-          }
-
-          armingStopPendingRef.current = true;
-          try {
-            recognitionRef.current.stop();
-          } catch {
-            armingRef.current = false;
-            armingStopPendingRef.current = false;
-            setRuntimeState('idle');
-            armResolveRef.current?.(true);
-            armResolveRef.current = null;
-            return;
-          }
-
-          window.clearTimeout(armTimeoutRef.current ?? undefined);
-          armTimeoutRef.current = window.setTimeout(() => {
-            if (!armingRef.current && !armingStopPendingRef.current) {
-              return;
-            }
-
-            armingRef.current = false;
-            armingStopPendingRef.current = false;
-
-            try {
-              recognitionRef.current?.abort();
-            } catch {
-              // ignore cleanup failure
-            }
-
-            setRuntimeState('idle');
-            armResolveRef.current?.(true);
-            armResolveRef.current = null;
-          }, 800);
-        }, 120);
-        return;
-      }
 
       setRuntimeState('listening');
       setError('');
@@ -164,20 +117,35 @@ export function useSpeechRecognition(language = 'zh-CN') {
     };
 
     recognition.onerror = (event) => {
-      const mapped = mapSpeechError(event.error);
-
-      if (armingRef.current || armingStopPendingRef.current) {
-        armingRef.current = false;
-        armingStopPendingRef.current = false;
-        window.clearTimeout(armTimeoutRef.current ?? undefined);
-        window.clearTimeout(armStopTimeoutRef.current ?? undefined);
-        armResolveRef.current?.(false);
-        armResolveRef.current = null;
-      }
-
       if (event.error === 'aborted' && manualStopRef.current) {
         return;
       }
+
+      if (event.error === 'no-speech') {
+        setError('');
+        if (autoRestartRef.current && !manualStopRef.current) {
+          setRuntimeState('listening');
+          window.setTimeout(() => {
+            if (!recognitionRef.current || manualStopRef.current || !autoRestartRef.current) {
+              return;
+            }
+
+            try {
+              recognitionRef.current.start();
+              setRuntimeState('listening');
+            } catch (restartError) {
+              if (restartError instanceof Error && /already started/i.test(restartError.message)) {
+                setRuntimeState('listening');
+              }
+            }
+          }, 180);
+          return;
+        }
+
+        return;
+      }
+
+      const mapped = mapSpeechError(event.error);
 
       setRuntimeState(mapped.runtimeState);
       setError(mapped.message);
@@ -188,18 +156,7 @@ export function useSpeechRecognition(language = 'zh-CN') {
     };
 
     recognition.onend = () => {
-      const shouldRecover = autoRestartRef.current && !manualStopRef.current && !armingRef.current;
-
-      if (armingStopPendingRef.current) {
-        armingStopPendingRef.current = false;
-        armingRef.current = false;
-        window.clearTimeout(armTimeoutRef.current ?? undefined);
-        window.clearTimeout(armStopTimeoutRef.current ?? undefined);
-        setRuntimeState('idle');
-        armResolveRef.current?.(true);
-        armResolveRef.current = null;
-        return;
-      }
+      const shouldRecover = autoRestartRef.current && !manualStopRef.current;
 
       if (manualStopRef.current) {
         manualStopRef.current = false;
@@ -207,18 +164,9 @@ export function useSpeechRecognition(language = 'zh-CN') {
         return;
       }
 
-      if (armingRef.current) {
-        armingRef.current = false;
-        window.clearTimeout(armTimeoutRef.current ?? undefined);
-        window.clearTimeout(armStopTimeoutRef.current ?? undefined);
-        armResolveRef.current?.(true);
-        armResolveRef.current = null;
-        setRuntimeState('idle');
-        return;
-      }
-
       if (shouldRecover && restartAttemptsRef.current < 2) {
         restartAttemptsRef.current += 1;
+        setRuntimeState('listening');
         window.setTimeout(() => {
           try {
             recognition.start();
@@ -249,18 +197,20 @@ export function useSpeechRecognition(language = 'zh-CN') {
     recognitionRef.current = recognition;
 
     return () => {
-      window.clearTimeout(armTimeoutRef.current ?? undefined);
-      window.clearTimeout(armStopTimeoutRef.current ?? undefined);
       recognition.abort();
       recognitionRef.current = null;
     };
   }, [language]);
 
-  const startListening = async ({ autoRestart = true, clearTranscript = true }: StartListeningOptions = {}) => {
+  const startListening = useCallback(async ({ autoRestart = true, clearTranscript = true }: StartListeningOptions = {}) => {
     if (!recognitionRef.current) {
       setRuntimeState('blocked');
       setError('当前浏览器不支持语音识别');
       return false;
+    }
+
+    if (runtimeStateRef.current === 'listening') {
+      return true;
     }
 
     manualStopRef.current = false;
@@ -290,85 +240,34 @@ export function useSpeechRecognition(language = 'zh-CN') {
       setError(message);
       return false;
     }
-  };
+  }, []);
 
-  const armFromUserGesture = async () => {
-    if (!recognitionRef.current) {
-      setRuntimeState('blocked');
-      setError('当前浏览器不支持语音识别');
-      return false;
-    }
-
-    if (armed) {
-      return true;
-    }
-
-    manualStopRef.current = false;
-    autoRestartRef.current = false;
-    armingRef.current = true;
-    setNeedsManualResume(false);
-    setError('');
-    setRuntimeState('arming');
-
-    return new Promise<boolean>((resolve) => {
-      armResolveRef.current = resolve;
-      window.clearTimeout(armTimeoutRef.current ?? undefined);
-      window.clearTimeout(armStopTimeoutRef.current ?? undefined);
-      armTimeoutRef.current = window.setTimeout(() => {
-        if (!armingRef.current) {
-          return;
-        }
-
-        armingRef.current = false;
-        armingStopPendingRef.current = false;
-        setRuntimeState('blocked');
-        setError('麦克风预热失败，请检查浏览器权限后重试');
-        armResolveRef.current?.(false);
-        armResolveRef.current = null;
-      }, 600);
-
-      try {
-        recognitionRef.current?.start();
-      } catch (armError) {
-        armingRef.current = false;
-        armingStopPendingRef.current = false;
-        window.clearTimeout(armTimeoutRef.current ?? undefined);
-        window.clearTimeout(armStopTimeoutRef.current ?? undefined);
-        setRuntimeState('blocked');
-        setError(armError instanceof Error ? armError.message : '麦克风预热失败');
-        resolve(false);
-      }
-    });
-  };
-
-  const stopListening = () => {
+  const stopListening = useCallback(() => {
     autoRestartRef.current = false;
     manualStopRef.current = true;
     setNeedsManualResume(false);
     recognitionRef.current?.stop();
     setRuntimeState('idle');
-  };
+  }, []);
 
-  const resetTranscript = () => {
+  const resetTranscript = useCallback(() => {
     setFinalTranscript('');
     setInterimTranscript('');
     setError('');
-  };
+  }, []);
 
   const transcriptSnapshot = `${finalTranscript}${interimTranscript ? ` ${interimTranscript}` : ''}`.trim();
-  const isListening = runtimeState === 'listening' || runtimeState === 'arming';
+  const isListening = runtimeState === 'listening';
 
   return {
     supportState,
     runtimeState,
     isListening,
-    armed,
     needsManualResume,
     finalTranscript,
     interimTranscript,
     transcriptSnapshot,
     error,
-    armFromUserGesture,
     startListening,
     stopListening,
     resetTranscript

@@ -1,4 +1,4 @@
-export type AppMode = 'simulation' | 'report';
+export type AppMode = 'simulation';
 
 export type DebateStage = 'opening' | 'freeDebate' | 'closing';
 
@@ -26,12 +26,128 @@ export interface DebateMessage {
   status?: 'live' | 'final';
 }
 
-export interface ReportAnalysis {
-  markdown: string;
+export type DebateReportStatus = 'idle' | 'generating' | 'ready' | 'failed';
+
+export interface DebateReportSummary {
+  favoredSide: DebateSide;
+  overallJudgement: string;
+  decisiveShift: string;
+  styleTags: string[];
+  styleNarrative: string;
+  topClashLabels: string[];
+}
+
+export interface ReportScoreDimension {
+  id: string;
+  label: string;
+  userScore: number;
+  agentScore: number;
+  insight: string;
+}
+
+export interface ReportTimelineSegment {
+  phase: DebateStage;
+  label: string;
+  userMomentum: number;
+  agentMomentum: number;
+  clashHeat: number;
+  keyShift: string;
+  focusLabels: string[];
+  dominantSide: DebateSide | 'balanced';
+  clashMetrics: ReportTimelineClashMetric[];
+}
+
+export interface ReportTimelineClashMetric {
+  clashPointId: string;
+  label: string;
+  score: number;
+}
+
+export interface ReportClashPoint {
+  id: string;
+  title: string;
+  disagreement: string;
+  userViewpoint: string;
+  agentViewpoint: string;
+  evidenceIds: string[];
+  takeaway: string;
+  heat: number;
+  favoredSide: DebateSide | 'balanced';
+  phases: DebateStage[];
   summary: string;
-  strengths: string[];
-  weaknesses: string[];
-  tactics: string[];
+}
+
+export interface ReportStrategyMetric {
+  id: string;
+  label: string;
+  userCount: number;
+  agentCount: number;
+  userSummary: string;
+  agentSummary: string;
+  combinationHint: string;
+  contrast: string;
+}
+
+export interface ReportStrategyCombo {
+  id: string;
+  label: string;
+  userCount: number;
+  agentCount: number;
+  totalCount: number;
+  explanation: string;
+}
+
+export interface ReportEvidenceSnippet {
+  id: string;
+  phase: DebateStage;
+  speaker: TurnOwner;
+  side: DebateSide;
+  excerpt: string;
+  explanation: string;
+  clashPointId?: string;
+  strategyId?: string;
+  impactLabel: string;
+}
+
+export interface ReportTurningPoint {
+  id: string;
+  phase: DebateStage;
+  title: string;
+  favoredSide: DebateSide | 'balanced';
+  trigger: string;
+  impact: string;
+  evidenceId?: string;
+}
+
+export interface ReportPdfMeta {
+  filename: string;
+  generatedAt: string;
+  ready: boolean;
+}
+
+export interface DebateReport {
+  reportId: string;
+  status: Extract<DebateReportStatus, 'ready'>;
+  topic: string;
+  userSide: DebateSide;
+  generatedAt: string;
+  summary: DebateReportSummary;
+  scoreDimensions: ReportScoreDimension[];
+  timeline: ReportTimelineSegment[];
+  clashPoints: ReportClashPoint[];
+  strategies: ReportStrategyMetric[];
+  strategyCombos: ReportStrategyCombo[];
+  evidenceSnippets: ReportEvidenceSnippet[];
+  turningPoints: ReportTurningPoint[];
+  recommendations: string[];
+  pdf: ReportPdfMeta;
+}
+
+export interface DebateReportRequest {
+  topic: string;
+  userSide: DebateSide;
+  messages: DebateMessage[];
+  modelConfig: ModelConfig;
 }
 
 export interface StageOption {

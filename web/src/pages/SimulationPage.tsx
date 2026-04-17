@@ -1,12 +1,21 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DebateReportPanel } from '../components/DebateReportPanel';
 import { useAppContext } from '../context/AppContext';
 import { useCameraPreview } from '../hooks/useCameraPreview';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
+import {
+  downloadDebateReportPdf,
+  generateDebateReport,
+  pollDebateReport
+} from '../services/reportService';
 import { simulateDebateTurn } from '../services/simulationService';
 import {
   DebateMessage,
+  DebateReport,
+  DebateReportRequest,
+  DebateReportStatus,
   DebateSide,
   MatchSetup,
   SimulationPhase,
@@ -247,7 +256,7 @@ function buildNextTurnState(
       return createRunningState(
         current.setup,
         'closing',
-        'proposition',
+        'opposition',
         current.freeDebateBank,
         current.turnIndex + 1,
         isCameraEnabled
@@ -268,18 +277,18 @@ function buildNextTurnState(
     return createRunningState(
       current.setup,
       'closing',
-      'proposition',
+      'opposition',
       current.freeDebateBank,
       current.turnIndex + 1,
       isCameraEnabled
     );
   }
 
-  if (current.activeSide === 'proposition') {
+  if (current.activeSide === 'opposition') {
     return createRunningState(
       current.setup,
       'closing',
-      'opposition',
+      'proposition',
       current.freeDebateBank,
       current.turnIndex + 1,
       isCameraEnabled
@@ -313,7 +322,6 @@ export function SimulationPage() {
     needsManualResume,
     transcriptSnapshot,
     error: speechError,
-    armFromUserGesture,
     startListening,
     stopListening,
     resetTranscript
@@ -335,6 +343,12 @@ export function SimulationPage() {
     'idle'
   );
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [reportStatus, setReportStatus] = useState<DebateReportStatus>('idle');
+  const [reportData, setReportData] = useState<DebateReport | null>(null);
+  const [reportError, setReportError] = useState('');
+  const [isReportViewOpen, setIsReportViewOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isReportDownloading, setIsReportDownloading] = useState(false);
 
   const pendingTimeoutsRef = useRef<number[]>([]);
   const sessionRef = useRef<RunningSimulationState | null>(null);
@@ -348,6 +362,11 @@ export function SimulationPage() {
   const resumeUserTurnRef = useRef(false);
   const agentStreamStateRef = useRef<AgentStreamState | null>(null);
   const agentRequestTurnRef = useRef<number | null>(null);
+  const reportJobIdRef = useRef<string | null>(null);
+  const reportGenerationTokenRef = useRef(0);
+  const reportCompletionKeyRef = useRef<string | null>(null);
+  const skipNextUserAutoStartRef = useRef(false);
+  const userListenKickAtRef = useRef(0);
 
   useEffect(() => {
     dispatch({ type: 'setMode', payload: 'simulation' });
@@ -366,9 +385,9 @@ export function SimulationPage() {
     setSession((current) =>
       current
         ? {
-            ...current,
-            isCameraEnabled
-          }
+          ...current,
+          isCameraEnabled
+        }
         : current
     );
   }, [isCameraEnabled]);
@@ -377,9 +396,9 @@ export function SimulationPage() {
     setSession((current) =>
       current
         ? {
-            ...current,
-            isMicOpen: current.activeOwner === 'user' && isListening
-          }
+          ...current,
+          isMicOpen: current.activeOwner === 'user' && isListening
+        }
         : current
     );
   }, [isListening]);
@@ -452,6 +471,11 @@ export function SimulationPage() {
       const shouldResume = resumeUserTurnRef.current;
       resumeUserTurnRef.current = false;
 
+      if (skipNextUserAutoStartRef.current) {
+        skipNextUserAutoStartRef.current = false;
+        return;
+      }
+
       if (!shouldResume) {
         resetTranscript();
       }
@@ -472,6 +496,36 @@ export function SimulationPage() {
     if (
       !session ||
       session.phase === 'completed' ||
+      session.activeOwner !== 'user' ||
+      pauseState !== 'none' ||
+      supportState === 'unsupported' ||
+      isListening ||
+      micRuntimeState === 'blocked' ||
+      micRuntimeState === 'error'
+    ) {
+      return;
+    }
+
+    const elapsed = Date.now() - userListenKickAtRef.current;
+    const delayMs = elapsed >= 640 ? 180 : 640 - elapsed;
+
+    const timeoutId = window.setTimeout(() => {
+      userListenKickAtRef.current = Date.now();
+      void startListening({
+        autoRestart: true,
+        clearTranscript: false
+      });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [session?.turnIndex, session?.activeOwner, session?.phase, pauseState, supportState, isListening, micRuntimeState]);
+
+  useEffect(() => {
+    if (
+      !session ||
+      session.phase === 'completed' ||
       session.remainingMs > 0 ||
       isTransitioningRef.current ||
       pauseState !== 'none'
@@ -486,6 +540,62 @@ export function SimulationPage() {
 
     finalizeAgentTurn(true);
   }, [session?.remainingMs, session?.activeOwner, session?.phase, liveAgentTranscript, pauseState]);
+
+  useEffect(() => {
+    if (!session || session.phase !== 'completed' || !messages.length || reportStatus !== 'idle') {
+      return;
+    }
+
+    const completionKey = `${session.setup.topic}:${session.setup.userSide}:${messages.length}:${messages[messages.length - 1]?.id ?? 'none'
+      }`;
+
+    if (reportCompletionKeyRef.current === completionKey) {
+      return;
+    }
+
+    reportCompletionKeyRef.current = completionKey;
+
+    const token = reportGenerationTokenRef.current;
+    const request = buildReportRequest(session);
+
+    setReportStatus('generating');
+    setReportError('');
+    setIsReportModalOpen(true);
+
+    void (async () => {
+      try {
+        const job = await generateDebateReport(request);
+
+        if (token !== reportGenerationTokenRef.current) {
+          return;
+        }
+
+        reportJobIdRef.current = job.reportId;
+
+        const result = await pollDebateReport(job.reportId);
+
+        if (token !== reportGenerationTokenRef.current) {
+          return;
+        }
+
+        if (result.status === 'ready' && result.report) {
+          setReportData(result.report);
+          setReportStatus('ready');
+          return;
+        }
+
+        setReportStatus('failed');
+        setReportError(result.error || '分析报告生成失败');
+      } catch (error) {
+        if (token !== reportGenerationTokenRef.current) {
+          return;
+        }
+
+        setReportStatus('failed');
+        setReportError(error instanceof Error ? error.message : '分析报告生成失败');
+      }
+    })();
+  }, [messages, reportStatus, session, modelConfig]);
 
   useEffect(() => {
     return () => {
@@ -530,6 +640,27 @@ export function SimulationPage() {
     }
   }
 
+  function resetReportState() {
+    reportGenerationTokenRef.current += 1;
+    reportJobIdRef.current = null;
+    reportCompletionKeyRef.current = null;
+    setReportStatus('idle');
+    setReportData(null);
+    setReportError('');
+    setIsReportViewOpen(false);
+    setIsReportModalOpen(false);
+    setIsReportDownloading(false);
+  }
+
+  function buildReportRequest(completedSession: RunningSimulationState): DebateReportRequest {
+    return {
+      topic: completedSession.setup.topic,
+      userSide: completedSession.setup.userSide,
+      messages: messages.filter((message) => message.status !== 'live'),
+      modelConfig
+    };
+  }
+
   function resetSimulationState() {
     clearPendingTimeouts();
     stopListening();
@@ -544,10 +675,12 @@ export function SimulationPage() {
     setConfirmDialog(null);
     setAvatarState('idle');
     setSession(null);
+    resetReportState();
     shouldStickChatRef.current = true;
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
+    userListenKickAtRef.current = 0;
   }
 
   function startMatch(setup: MatchSetup) {
@@ -565,10 +698,12 @@ export function SimulationPage() {
     setSetupError('');
     setConfirmDialog(null);
     setAvatarState('idle');
+    resetReportState();
     shouldStickChatRef.current = true;
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
+    userListenKickAtRef.current = 0;
     setPauseState('prestart');
     setSession(
       createRunningState(setup, 'opening', 'proposition', initialBank, 1, cameraEnabledRef.current)
@@ -589,11 +724,11 @@ export function SimulationPage() {
     setSession((current) =>
       current
         ? {
-            ...current,
-            phase: 'completed',
-            remainingMs: 0,
-            isMicOpen: false
-          }
+          ...current,
+          phase: 'completed',
+          remainingMs: 0,
+          isMicOpen: false
+        }
         : current
     );
   }
@@ -873,6 +1008,24 @@ export function SimulationPage() {
     navigate('/');
   }
 
+  async function handleDownloadReport() {
+    const activeReportId = reportData?.reportId ?? reportJobIdRef.current;
+
+    if (!activeReportId || reportStatus !== 'ready') {
+      return;
+    }
+
+    setIsReportDownloading(true);
+
+    try {
+      await downloadDebateReportPdf(activeReportId);
+    } catch (error) {
+      setReportError(error instanceof Error ? error.message : '报告导出失败');
+    } finally {
+      setIsReportDownloading(false);
+    }
+  }
+
   function promptRuntimeAction(action: Exclude<PendingAction, null>) {
     if (!session) {
       return;
@@ -980,11 +1133,11 @@ export function SimulationPage() {
     : SIDE_LABELS[getOppositeSide(setupDraft.userSide)];
   const freeDebateText = session
     ? `正 ${formatClock(session.freeDebateBank.propositionMs)} · 反 ${formatClock(
-        session.freeDebateBank.oppositionMs
-      )}`
+      session.freeDebateBank.oppositionMs
+    )}`
     : `正 ${formatClock(ROUND_DURATIONS.freeDebate)} · 反 ${formatClock(
-        ROUND_DURATIONS.freeDebate
-      )}`;
+      ROUND_DURATIONS.freeDebate
+    )}`;
   const cameraStatusDetail = useMemo(() => {
     if (cameraPermissionState === 'granted' && videoReady) {
       return '画面已接入';
@@ -1002,7 +1155,25 @@ export function SimulationPage() {
   }, [cameraPermissionState, cameraStatusText, videoReady]);
   const showManualResume = isUserTurn && needsManualResume && pauseState === 'none';
   const canRestart = Boolean(session && pauseState !== 'prestart');
+  const canReturnToSetup = Boolean(session && pauseState !== 'confirmDialog');
   const showBankPlaceholder = Boolean(session) && !isPrestart;
+  const isCompleted = session?.phase === 'completed';
+  const reportStatusText =
+    reportStatus === 'generating'
+      ? '分析报告正在生成中'
+      : reportStatus === 'ready'
+        ? '分析报告已就绪'
+        : reportStatus === 'failed'
+          ? reportError || '分析报告生成失败'
+          : '辩论结束后会自动生成分析报告';
+  const reportActionLabel =
+    reportStatus === 'generating'
+      ? '报告生成中'
+      : reportStatus === 'ready'
+        ? '查看报告'
+        : reportStatus === 'failed'
+          ? '报告生成失败'
+          : '等待报告';
 
   return (
     <div className={styles.shell}>
@@ -1056,9 +1227,8 @@ export function SimulationPage() {
                 {(['proposition', 'opposition'] as DebateSide[]).map((side) => (
                   <button
                     key={side}
-                    className={`${styles.sideOption} ${
-                      setupDraft.userSide === side ? styles.sideOptionActive : ''
-                    }`}
+                    className={`${styles.sideOption} ${setupDraft.userSide === side ? styles.sideOptionActive : ''
+                      }`}
                     type="button"
                     onClick={() => {
                       runGuarded(`pick-side-${side}`, () => {
@@ -1088,7 +1258,45 @@ export function SimulationPage() {
       ) : (
         <>
           <header className={styles.matchBar}>
-            <div className={styles.barLeft} aria-hidden="true" />
+            <div className={styles.barLeft}>
+              <div className={styles.barActionStack}>
+                <button
+                  className="buttonGhost"
+                  type="button"
+                  onClick={() => {
+                    runGuarded('prompt-exit', () => {
+                      promptRuntimeAction('exit');
+                    });
+                  }}
+                >
+                  退出模拟
+                </button>
+                <button
+                  className="buttonGhost"
+                  type="button"
+                  disabled={!canReturnToSetup}
+                  onClick={() => {
+                    runGuarded('prompt-back-setup', () => {
+                      promptRuntimeAction('backToSetup');
+                    });
+                  }}
+                >
+                  返回设定
+                </button>
+                <button
+                  className="buttonGhost"
+                  type="button"
+                  disabled={!canRestart}
+                  onClick={() => {
+                    runGuarded('prompt-restart', () => {
+                      promptRuntimeAction('restart');
+                    });
+                  }}
+                >
+                  重新开始
+                </button>
+              </div>
+            </div>
 
             <div className={styles.barCenter}>
               {isPrestart ? (
@@ -1096,10 +1304,18 @@ export function SimulationPage() {
                   className="buttonPrimary"
                   type="button"
                   onClick={() => {
-                    runGuarded('start-debate', () => {
-                      if (supportState !== 'unsupported') {
-                        void armFromUserGesture();
+                    runGuarded('start-debate', async () => {
+                      setRuntimeError('');
+                      let startedFromGesture = false;
+
+                      if (session.activeOwner === 'user' && supportState !== 'unsupported') {
+                        startedFromGesture = await startListening({
+                          autoRestart: true,
+                          clearTranscript: true
+                        });
                       }
+
+                      skipNextUserAutoStartRef.current = startedFromGesture;
                       setPauseState('none');
                       setAvatarState(session.activeOwner === 'user' ? 'listening' : 'thinking');
                     });
@@ -1114,9 +1330,8 @@ export function SimulationPage() {
                   </div>
                   <div className={styles.centerTrack}>
                     <span
-                      className={`${styles.sideBadge} ${
-                        session.activeSide === 'proposition' ? styles.sideBadgeActiveProposition : ''
-                      }`}
+                      className={`${styles.sideBadge} ${session.activeSide === 'proposition' ? styles.sideBadgeActiveProposition : ''
+                        }`}
                     >
                       正方
                     </span>
@@ -1124,17 +1339,15 @@ export function SimulationPage() {
                       <span className={styles.phaseLabel}>{PHASE_LABELS[session.phase]}</span>
                       <strong className={styles.clockValue}>{formatClock(session.remainingMs)}</strong>
                       <span
-                        className={`${styles.bankInline} ${
-                          !showBankPlaceholder || !isFreeDebate ? styles.bankInlineHidden : ''
-                        }`}
+                        className={`${styles.bankInline} ${!showBankPlaceholder || !isFreeDebate ? styles.bankInlineHidden : ''
+                          }`}
                       >
                         {freeDebateText}
                       </span>
                     </div>
                     <span
-                      className={`${styles.sideBadge} ${
-                        session.activeSide === 'opposition' ? styles.sideBadgeActiveOpposition : ''
-                      }`}
+                      className={`${styles.sideBadge} ${session.activeSide === 'opposition' ? styles.sideBadgeActiveOpposition : ''
+                        }`}
                     >
                       反方
                     </span>
@@ -1212,9 +1425,8 @@ export function SimulationPage() {
                 {messages.map((message) => (
                   <article
                     key={message.id}
-                    className={`${styles.chatBubble} ${
-                      message.role === 'user' ? styles.chatBubbleUser : styles.chatBubbleAgent
-                    }`}
+                    className={`${styles.chatBubble} ${message.role === 'user' ? styles.chatBubbleUser : styles.chatBubbleAgent
+                      }`}
                   >
                     <div className={styles.chatMeta}>
                       <span>{OWNER_LABELS[message.role]}</span>
@@ -1298,46 +1510,49 @@ export function SimulationPage() {
                 )}
 
                 <div className={styles.controlGroupTrailing}>
-                  <button
-                    className="buttonGhost"
-                    type="button"
-                    disabled={!canRestart}
-                    onClick={() => {
-                      runGuarded('prompt-restart', () => {
-                        promptRuntimeAction('restart');
-                      });
-                    }}
-                  >
-                    重新开始
-                  </button>
-                  <button
-                    className="buttonGhost"
-                    type="button"
-                    disabled={!canRestart}
-                    onClick={() => {
-                      runGuarded('prompt-back-setup', () => {
-                        promptRuntimeAction('backToSetup');
-                      });
-                    }}
-                  >
-                    返回设定
-                  </button>
-                  <button
-                    className="buttonGhost"
-                    type="button"
-                    disabled={!canRestart}
-                    onClick={() => {
-                      runGuarded('prompt-exit', () => {
-                        promptRuntimeAction('exit');
-                      });
-                    }}
-                  >
-                    退出模拟
-                  </button>
+                  {isCompleted && (
+                    <>
+                      <button
+                        className="buttonGhost"
+                        type="button"
+                        disabled={reportStatus !== 'ready'}
+                        onClick={() => {
+                          runGuarded('open-report-view', () => {
+                            if (reportStatus !== 'ready') {
+                              return;
+                            }
+
+                            startTransition(() => {
+                              setIsReportViewOpen(true);
+                            });
+                          });
+                        }}
+                      >
+                        {reportActionLabel}
+                      </button>
+                      <button
+                        className="buttonPrimary"
+                        type="button"
+                        disabled={reportStatus !== 'ready' || isReportDownloading}
+                        onClick={() => {
+                          runGuarded('download-report', async () => {
+                            await handleDownloadReport();
+                          });
+                        }}
+                      >
+                        {isReportDownloading ? '导出中' : '导出PDF报告'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
-              {(speechError || runtimeError) && <p className={styles.inlineError}>{speechError || runtimeError}</p>}
+              <div className={styles.statusStack}>
+                {(speechError || runtimeError) && (
+                  <p className={styles.inlineError}>{speechError || runtimeError}</p>
+                )}
+                {isCompleted && <p className={styles.setupHint}>{reportStatusText}</p>}
+              </div>
             </section>
 
             <section className={styles.avatarColumn}>
@@ -1350,9 +1565,8 @@ export function SimulationPage() {
 
               <div className={styles.avatarStage}>
                 <div
-                  className={`${styles.avatarGlow} ${
-                    styles[`avatarGlow${avatarState[0].toUpperCase()}${avatarState.slice(1)}`]
-                  }`}
+                  className={`${styles.avatarGlow} ${styles[`avatarGlow${avatarState[0].toUpperCase()}${avatarState.slice(1)}`]
+                    }`}
                 />
                 <div className={styles.avatarShell}>
                   <div className={styles.avatarFace} />
@@ -1372,42 +1586,6 @@ export function SimulationPage() {
               </div>
             </section>
           </section>
-
-          {session.phase === 'completed' && (
-            <section className={styles.completedOverlay}>
-              <div className={styles.completedCard}>
-                <span className={styles.setupTag}>本场完成</span>
-                <h2 className={styles.completedTitle}>流程已结束</h2>
-                <p className={styles.completedCopy}>
-                  你可以直接再来一场，或者返回设定修改辩题和持方
-                </p>
-                <div className={styles.controlRow}>
-                  <button
-                    className="buttonPrimary"
-                    type="button"
-                    onClick={() => {
-                      runGuarded('completed-restart', () => {
-                        startMatch(session.setup);
-                      });
-                    }}
-                  >
-                    再来一场
-                  </button>
-                  <button
-                    className="buttonGhost"
-                    type="button"
-                    onClick={() => {
-                      runGuarded('completed-back-setup', () => {
-                        resetSimulationState();
-                      });
-                    }}
-                  >
-                    返回设定
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
 
           {confirmDialog && (
             <section className={styles.completedOverlay}>
@@ -1441,6 +1619,94 @@ export function SimulationPage() {
                 </div>
               </div>
             </section>
+          )}
+
+          {isReportModalOpen && (
+            <section className={styles.completedOverlay}>
+              <div className={styles.completedCard}>
+                <span className={styles.setupTag}>
+                  {reportStatus === 'ready'
+                    ? '报告已就绪'
+                    : reportStatus === 'failed'
+                      ? '报告生成失败'
+                      : '报告生成中'}
+                </span>
+                <h2 className={styles.completedTitle}>
+                  {reportStatus === 'ready'
+                    ? '赛后分析已经准备完成'
+                    : reportStatus === 'failed'
+                      ? '这次报告没有成功生成'
+                      : '正在整理这场辩论的复盘报告'}
+                </h2>
+                <p className={styles.completedCopy}>
+                  {reportStatus === 'ready'
+                    ? '你可以直接查看报告，或导出这场辩论的 PDF 报告'
+                    : reportStatus === 'failed'
+                      ? reportError || '请稍后重新开始一场模拟再试'
+                      : '你可以先关闭弹窗继续查看辩论过程，报告就绪后页面会保留查看和下载入口'}
+                </p>
+                <div className={styles.controlRow}>
+                  {reportStatus === 'ready' && (
+                    <>
+                      <button
+                        className="buttonPrimary"
+                        type="button"
+                        onClick={() => {
+                          runGuarded('modal-open-report', () => {
+                            setIsReportModalOpen(false);
+                            startTransition(() => {
+                              setIsReportViewOpen(true);
+                            });
+                          });
+                        }}
+                      >
+                        查看报告
+                      </button>
+                      <button
+                        className="buttonPrimary"
+                        type="button"
+                        disabled={isReportDownloading}
+                        onClick={() => {
+                          runGuarded('modal-download-report', async () => {
+                            await handleDownloadReport();
+                          });
+                        }}
+                      >
+                        {isReportDownloading ? '导出中' : '导出PDF报告'}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className={reportStatus === 'ready' ? 'buttonGhost' : 'buttonPrimary'}
+                    type="button"
+                    onClick={() => {
+                      runGuarded('close-report-modal', () => {
+                        setIsReportModalOpen(false);
+                      });
+                    }}
+                  >
+                    {reportStatus === 'generating' ? '关闭弹窗' : '关闭'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {isReportViewOpen && reportData && (
+            <DebateReportPanel
+              report={reportData}
+              isDownloading={isReportDownloading}
+              onClose={() => {
+                runGuarded('close-report-view', () => {
+                  setIsReportViewOpen(false);
+                });
+              }}
+              onDownload={() => {
+                runGuarded('panel-download-report', async () => {
+                  await handleDownloadReport();
+                });
+              }}
+            />
           )}
         </>
       )}
