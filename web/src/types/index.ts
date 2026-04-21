@@ -114,9 +114,33 @@ export interface ReportTurningPoint {
   phase: DebateStage;
   title: string;
   favoredSide: DebateSide | 'balanced';
+  fromLabel: string;
+  toLabel: string;
+  fromUserMomentum: number;
+  toUserMomentum: number;
+  fromAgentMomentum: number;
+  toAgentMomentum: number;
+  fromHeat: number;
+  toHeat: number;
+  fromFocusLabels: string[];
+  toFocusLabels: string[];
   trigger: string;
   impact: string;
   evidenceId?: string;
+}
+
+export interface ReportProcessMoment {
+  id: string;
+  phase: DebateStage;
+  groupLabel: string;
+  label: string;
+  roundIndex?: number;
+  userMomentum: number;
+  agentMomentum: number;
+  clashHeat: number;
+  dominantSide: DebateSide | 'balanced';
+  focusLabels: string[];
+  summary: string;
 }
 
 export interface ReportPdfMeta {
@@ -139,6 +163,7 @@ export interface DebateReport {
   strategyCombos: ReportStrategyCombo[];
   evidenceSnippets: ReportEvidenceSnippet[];
   turningPoints: ReportTurningPoint[];
+  processMoments: ReportProcessMoment[];
   recommendations: string[];
   pdf: ReportPdfMeta;
 }

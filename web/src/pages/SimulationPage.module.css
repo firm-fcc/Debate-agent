@@ -256,6 +256,14 @@
   justify-self: center;
 }
 
+.prestartCenter {
+  width: min(100%, 640px);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
 .sideBadge {
   display: inline-flex;
   align-items: center;

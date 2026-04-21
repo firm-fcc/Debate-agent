@@ -6,10 +6,11 @@
   gap: 24px;
   padding: 26px;
   border-radius: 28px;
-  border: 1px solid rgba(18, 32, 51, 0.08);
-  box-shadow: var(--shadow-md);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow: 0 20px 44px rgba(20, 42, 69, 0.14);
   overflow: hidden;
   position: relative;
+  backdrop-filter: blur(22px) saturate(150%);
 }
 
 .card::before {
@@ -24,14 +25,14 @@
 
 .orange {
   background:
-    linear-gradient(160deg, rgba(255, 248, 241, 0.96), rgba(254, 239, 228, 0.86)),
-    #fff;
+    linear-gradient(160deg, rgba(255, 247, 238, 0.9), rgba(255, 236, 222, 0.8)),
+    rgba(255, 255, 255, 0.72);
 }
 
 .navy {
   background:
-    linear-gradient(160deg, rgba(241, 247, 252, 0.96), rgba(228, 237, 246, 0.92)),
-    #fff;
+    linear-gradient(160deg, rgba(241, 247, 252, 0.9), rgba(229, 238, 248, 0.8)),
+    rgba(255, 255, 255, 0.72);
 }
 
 .cardHeader {
@@ -47,22 +48,23 @@
   align-items: center;
   gap: 8px;
   font-size: 0.78rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--accent-strong);
 }
 
 .title {
   margin: 0;
-  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
   font-size: 1.7rem;
-  line-height: 1.06;
-  letter-spacing: -0.05em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--navy);
 }
 
 .description {
   margin: 0;
-  color: var(--text-secondary);
+  color: #334b64;
+  line-height: 1.78;
 }
 
 .featureList {
@@ -78,9 +80,11 @@
 .featureItem {
   padding: 12px 14px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.78);
   color: var(--navy);
   border: 1px solid rgba(18, 32, 51, 0.08);
+  backdrop-filter: blur(12px);
+  font-weight: 500;
 }
 
 .action {

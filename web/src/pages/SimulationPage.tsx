@@ -347,7 +347,6 @@ export function SimulationPage() {
   const [reportData, setReportData] = useState<DebateReport | null>(null);
   const [reportError, setReportError] = useState('');
   const [isReportViewOpen, setIsReportViewOpen] = useState(false);
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isReportDownloading, setIsReportDownloading] = useState(false);
 
   const pendingTimeoutsRef = useRef<number[]>([]);
@@ -560,7 +559,7 @@ export function SimulationPage() {
 
     setReportStatus('generating');
     setReportError('');
-    setIsReportModalOpen(true);
+    setIsReportViewOpen(true);
 
     void (async () => {
       try {
@@ -648,7 +647,6 @@ export function SimulationPage() {
     setReportData(null);
     setReportError('');
     setIsReportViewOpen(false);
-    setIsReportModalOpen(false);
     setIsReportDownloading(false);
   }
 
@@ -974,7 +972,7 @@ export function SimulationPage() {
 
     setIsAuthorizing(true);
     setSetupError('');
-    setSetupNotice('请先允许麦克风权限，允许后会继续请求摄像头权限');
+    setSetupNotice('请先允许麦克风权限，允许后才能进入模拟');
 
     try {
       const micPermission = await requestMicrophonePermission();
@@ -991,7 +989,7 @@ export function SimulationPage() {
       }
 
       if (!cameraAuthorized) {
-        setSetupNotice('摄像头未授权，你仍可进入模拟，并在左侧继续尝试开启摄像头');
+        setSetupNotice('摄像头未授权，你仍可进入模拟，可在左侧继续尝试开启摄像头');
       }
 
       startMatch({
@@ -1016,6 +1014,7 @@ export function SimulationPage() {
     }
 
     setIsReportDownloading(true);
+    setReportError('');
 
     try {
       await downloadDebateReportPdf(activeReportId);
@@ -1174,6 +1173,14 @@ export function SimulationPage() {
         : reportStatus === 'failed'
           ? '报告生成失败'
           : '等待报告';
+  const reportDownloadLabel =
+    reportStatus === 'generating'
+      ? '生成中'
+      : reportStatus === 'failed'
+        ? '暂不可下载'
+        : isReportDownloading
+          ? '导出中'
+          : '导出PDF报告';
 
   return (
     <div className={styles.shell}>
@@ -1300,29 +1307,36 @@ export function SimulationPage() {
 
             <div className={styles.barCenter}>
               {isPrestart ? (
-                <button
-                  className="buttonPrimary"
-                  type="button"
-                  onClick={() => {
-                    runGuarded('start-debate', async () => {
-                      setRuntimeError('');
-                      let startedFromGesture = false;
+                <div className={styles.prestartCenter}>
+                  <div className={styles.centerTopic}>
+                    <span className={styles.metaLabel}>当前辩题</span>
+                    <strong className={styles.topicText}>{session.setup.topic}</strong>
+                  </div>
 
-                      if (session.activeOwner === 'user' && supportState !== 'unsupported') {
-                        startedFromGesture = await startListening({
-                          autoRestart: true,
-                          clearTranscript: true
-                        });
-                      }
+                  <button
+                    className="buttonPrimary"
+                    type="button"
+                    onClick={() => {
+                      runGuarded('start-debate', async () => {
+                        setRuntimeError('');
+                        let startedFromGesture = false;
 
-                      skipNextUserAutoStartRef.current = startedFromGesture;
-                      setPauseState('none');
-                      setAvatarState(session.activeOwner === 'user' ? 'listening' : 'thinking');
-                    });
-                  }}
-                >
-                  开始辩论
-                </button>
+                        if (session.activeOwner === 'user' && supportState !== 'unsupported') {
+                          startedFromGesture = await startListening({
+                            autoRestart: true,
+                            clearTranscript: true
+                          });
+                        }
+
+                        skipNextUserAutoStartRef.current = startedFromGesture;
+                        setPauseState('none');
+                        setAvatarState(session.activeOwner === 'user' ? 'listening' : 'thinking');
+                      });
+                    }}
+                  >
+                    开始辩论
+                  </button>
+                </div>
               ) : (
                 <div className={styles.centerClock}>
                   <div className={styles.centerTopic}>
@@ -1515,10 +1529,10 @@ export function SimulationPage() {
                       <button
                         className="buttonGhost"
                         type="button"
-                        disabled={reportStatus !== 'ready'}
+                        disabled={reportStatus === 'idle'}
                         onClick={() => {
                           runGuarded('open-report-view', () => {
-                            if (reportStatus !== 'ready') {
+                            if (reportStatus === 'idle') {
                               return;
                             }
 
@@ -1540,7 +1554,7 @@ export function SimulationPage() {
                           });
                         }}
                       >
-                        {isReportDownloading ? '导出中' : '导出PDF报告'}
+                        {reportDownloadLabel}
                       </button>
                     </>
                   )}
@@ -1579,11 +1593,6 @@ export function SimulationPage() {
                 <span>{modelConfig.modelName || 'Mock Engine'}</span>
               </div>
 
-              <div className={styles.todoList}>
-                <span>TODO(api): 数字人动作与表情驱动</span>
-                <span>TODO(api): TTS 与口型同步</span>
-                <span>TODO(api): 流式对话返回</span>
-              </div>
             </section>
           </section>
 
@@ -1621,80 +1630,13 @@ export function SimulationPage() {
             </section>
           )}
 
-          {isReportModalOpen && (
-            <section className={styles.completedOverlay}>
-              <div className={styles.completedCard}>
-                <span className={styles.setupTag}>
-                  {reportStatus === 'ready'
-                    ? '报告已就绪'
-                    : reportStatus === 'failed'
-                      ? '报告生成失败'
-                      : '报告生成中'}
-                </span>
-                <h2 className={styles.completedTitle}>
-                  {reportStatus === 'ready'
-                    ? '赛后分析已经准备完成'
-                    : reportStatus === 'failed'
-                      ? '这次报告没有成功生成'
-                      : '正在整理这场辩论的复盘报告'}
-                </h2>
-                <p className={styles.completedCopy}>
-                  {reportStatus === 'ready'
-                    ? '你可以直接查看报告，或导出这场辩论的 PDF 报告'
-                    : reportStatus === 'failed'
-                      ? reportError || '请稍后重新开始一场模拟再试'
-                      : '你可以先关闭弹窗继续查看辩论过程，报告就绪后页面会保留查看和下载入口'}
-                </p>
-                <div className={styles.controlRow}>
-                  {reportStatus === 'ready' && (
-                    <>
-                      <button
-                        className="buttonPrimary"
-                        type="button"
-                        onClick={() => {
-                          runGuarded('modal-open-report', () => {
-                            setIsReportModalOpen(false);
-                            startTransition(() => {
-                              setIsReportViewOpen(true);
-                            });
-                          });
-                        }}
-                      >
-                        查看报告
-                      </button>
-                      <button
-                        className="buttonPrimary"
-                        type="button"
-                        disabled={isReportDownloading}
-                        onClick={() => {
-                          runGuarded('modal-download-report', async () => {
-                            await handleDownloadReport();
-                          });
-                        }}
-                      >
-                        {isReportDownloading ? '导出中' : '导出PDF报告'}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    className={reportStatus === 'ready' ? 'buttonGhost' : 'buttonPrimary'}
-                    type="button"
-                    onClick={() => {
-                      runGuarded('close-report-modal', () => {
-                        setIsReportModalOpen(false);
-                      });
-                    }}
-                  >
-                    {reportStatus === 'generating' ? '关闭弹窗' : '关闭'}
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {isReportViewOpen && reportData && (
+          {isReportViewOpen && (reportStatus === 'generating' || reportStatus === 'failed' || reportData) && (
             <DebateReportPanel
               report={reportData}
+              status={reportStatus}
+              topic={session?.setup.topic}
+              userSide={session?.setup.userSide}
+              errorMessage={reportError}
               isDownloading={isReportDownloading}
               onClose={() => {
                 runGuarded('close-report-view', () => {

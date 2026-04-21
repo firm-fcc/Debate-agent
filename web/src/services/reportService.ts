@@ -1,7 +1,7 @@
-import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
 import {
+  DebateStage,
   DebateMessage,
   DebateReport,
   DebateReportRequest,
@@ -9,6 +9,7 @@ import {
   DebateSide,
   ReportClashPoint,
   ReportEvidenceSnippet,
+  ReportProcessMoment,
   ReportScoreDimension,
   ReportStrategyCombo,
   ReportStrategyMetric,
@@ -17,8 +18,22 @@ import {
   ReportTurningPoint,
   TurnOwner
 } from '../types';
-import { createMomentumChartModel, createRadarChartModel } from '../utils/reportCharts';
+import {
+  createMomentumChartModel,
+  createMomentumTurningPointMarkers,
+  createRadarChartModel
+} from '../utils/reportCharts';
 import { createId } from '../utils/id';
+import {
+  buildReportCoachingBuckets,
+  buildReportCoreClaims,
+  buildReportHighlightEvidence,
+  buildReportPhaseSummaries,
+  buildReportStyleProfiles,
+  buildReportTurningPointHighlights,
+  formatReportGeneratedAt,
+  reportPhaseLabel
+} from '../utils/reportSections';
 
 interface DebateReportJob {
   reportId: string;
@@ -196,6 +211,10 @@ function countMatches(text: string, keywords: readonly string[]) {
 
 function sideLabel(side: DebateSide) {
   return side === 'proposition' ? '正方' : '反方';
+}
+
+function normalizeClashLabel(label: string) {
+  return label.replace('之争', '');
 }
 
 function ownerLabel(owner: TurnOwner) {
@@ -434,6 +453,239 @@ function buildTimeline(
   });
 }
 
+function buildProcessMoment(
+  phase: DebateMessage['stage'],
+  label: string,
+  messages: DebateMessage[],
+  userSide: DebateSide,
+  clashThemes: ClashThemeAnalysis[],
+  roundIndex?: number
+): ReportProcessMoment {
+  const userMessages = messages.filter((message) => message.role === 'user');
+  const agentMessages = messages.filter((message) => message.role === 'agent');
+  const userText = userMessages.map((message) => message.content).join(' ');
+  const agentText = agentMessages.map((message) => message.content).join(' ');
+  const phaseText = messages.map((message) => message.content).join(' ');
+  const userMomentum = clamp(
+    Math.round(
+      userMessages.length * 18 +
+      userText.length / 24 +
+      countMatches(userText, ['因为', '所以', '数据', '为什么', '标准']) * 4
+    ),
+    18,
+    98
+  );
+  const agentMomentum = clamp(
+    Math.round(
+      agentMessages.length * 18 +
+      agentText.length / 24 +
+      countMatches(agentText, ['因为', '所以', '数据', '为什么', '标准']) * 4
+    ),
+    18,
+    98
+  );
+  const clashMetrics = clashThemes.map((theme) => ({
+    label: theme.title,
+    score: clamp(
+      Math.round(
+        countMatches(phaseText, theme.keywords) * 14 +
+        messages.filter((message) => countMatches(message.content, theme.keywords) > 0).length * 12
+      ),
+      0,
+      100
+    )
+  }));
+  const focusLabels = clashMetrics
+    .filter((metric) => metric.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 2)
+    .map((metric) => normalizeClashLabel(metric.label));
+  const gap = userMomentum - agentMomentum;
+  const dominantSide =
+    Math.abs(gap) <= 6
+      ? 'balanced'
+      : gap > 0
+        ? userSide
+        : userSide === 'proposition'
+          ? 'opposition'
+          : 'proposition';
+
+  return {
+    id: createId('process-moment'),
+    phase,
+    groupLabel: phaseLabel(phase),
+    label,
+    roundIndex,
+    userMomentum,
+    agentMomentum,
+    clashHeat: clamp(
+      Math.round(
+        messages.length * 22 +
+        countMatches(phaseText, ['为什么', '但是', '如果', '所以', '问题', '回应']) * 6 +
+        focusLabels.length * 6
+      ),
+      22,
+      100
+    ),
+    dominantSide,
+    focusLabels,
+    summary:
+      focusLabels.length > 0
+        ? `${label}主要围绕${focusLabels.join('、')}推进，适合对照双方谁更成功地把局部交锋收回主线。`
+        : `${label}更多承担承接与收束作用，适合观察双方节奏是否出现交点。`
+  };
+}
+
+const TARGET_FREE_DEBATE_ROUNDS = 10;
+
+const FREE_DEBATE_SAMPLE_PROFILE = [
+  { userMomentum: 56, agentMomentum: 62, clashHeat: 52, focusIndexes: [1, 0] },
+  { userMomentum: 60, agentMomentum: 66, clashHeat: 58, focusIndexes: [1, 2] },
+  { userMomentum: 68, agentMomentum: 63, clashHeat: 66, focusIndexes: [0, 2] },
+  { userMomentum: 72, agentMomentum: 62, clashHeat: 74, focusIndexes: [0, 3] },
+  { userMomentum: 65, agentMomentum: 71, clashHeat: 82, focusIndexes: [3, 1] },
+  { userMomentum: 61, agentMomentum: 74, clashHeat: 76, focusIndexes: [3, 2] },
+  { userMomentum: 69, agentMomentum: 67, clashHeat: 70, focusIndexes: [0, 2] },
+  { userMomentum: 75, agentMomentum: 64, clashHeat: 84, focusIndexes: [0, 3] },
+  { userMomentum: 70, agentMomentum: 73, clashHeat: 72, focusIndexes: [2, 1] },
+  { userMomentum: 77, agentMomentum: 68, clashHeat: 64, focusIndexes: [0, 1] }
+] as const;
+
+function mergeFocusLabels(...labelGroups: Array<string[] | undefined>) {
+  return [...new Set(labelGroups.flatMap((labels) => labels ?? []).map((label) => normalizeClashLabel(label)).filter(Boolean))].slice(0, 2);
+}
+
+function buildSyntheticBoundaryMoment(
+  phase: DebateStage,
+  label: string,
+  userSide: DebateSide,
+  focusLabels: string[],
+  userMomentum: number,
+  agentMomentum: number,
+  clashHeat: number
+): ReportProcessMoment {
+  const gap = userMomentum - agentMomentum;
+  const dominantSide =
+    Math.abs(gap) <= 6
+      ? 'balanced'
+      : gap > 0
+        ? userSide
+        : userSide === 'proposition'
+          ? 'opposition'
+          : 'proposition';
+
+  return {
+    id: createId('process-moment'),
+    phase,
+    groupLabel: phaseLabel(phase),
+    label,
+    userMomentum,
+    agentMomentum,
+    clashHeat,
+    dominantSide,
+    focusLabels,
+    summary: `${label}主要承担场面铺陈与收束作用，适合对照双方如何把局部攻防重新回收成主线判断。`
+  };
+}
+
+function buildSyntheticFreeDebateMoment(
+  roundIndex: number,
+  userSide: DebateSide,
+  clashThemes: ClashThemeAnalysis[],
+  actualMoment?: ReportProcessMoment
+): ReportProcessMoment {
+  const profile = FREE_DEBATE_SAMPLE_PROFILE[(roundIndex - 1) % FREE_DEBATE_SAMPLE_PROFILE.length];
+  const themeLabels =
+    clashThemes.length > 0
+      ? clashThemes.map((theme) => normalizeClashLabel(theme.title))
+      : ['定义权', '因果链完整度', '证据代表性', '价值排序'];
+  const sampleFocusLabels = profile.focusIndexes.map((index) => themeLabels[index % themeLabels.length]);
+  const focusLabels = mergeFocusLabels(actualMoment?.focusLabels, sampleFocusLabels);
+  const userMomentum = clamp(
+    Math.round((actualMoment?.userMomentum ?? profile.userMomentum) * 0.42 + profile.userMomentum * 0.58),
+    22,
+    96
+  );
+  const agentMomentum = clamp(
+    Math.round((actualMoment?.agentMomentum ?? profile.agentMomentum) * 0.42 + profile.agentMomentum * 0.58),
+    22,
+    96
+  );
+  const clashHeat = clamp(
+    Math.round((actualMoment?.clashHeat ?? profile.clashHeat) * 0.35 + profile.clashHeat * 0.65),
+    24,
+    100
+  );
+  const gap = userMomentum - agentMomentum;
+  const dominantSide =
+    Math.abs(gap) <= 6
+      ? 'balanced'
+      : gap > 0
+        ? userSide
+        : userSide === 'proposition'
+          ? 'opposition'
+          : 'proposition';
+
+  return {
+    id: createId('process-moment'),
+    phase: 'freeDebate',
+    groupLabel: phaseLabel('freeDebate'),
+    label: `第${roundIndex}轮交锋`,
+    roundIndex,
+    userMomentum,
+    agentMomentum,
+    clashHeat,
+    dominantSide,
+    focusLabels,
+    summary: `第${roundIndex}轮交锋里，热度来到 ${clashHeat}，焦点主要落在 ${focusLabels.join('、') || '核心攻防'}，适合观察两条曲线是否在这里逼近或反超。`
+  };
+}
+
+function buildProcessMoments(
+  messages: DebateMessage[],
+  userSide: DebateSide,
+  clashThemes: ClashThemeAnalysis[]
+): ReportProcessMoment[] {
+  const openingMessages = phaseMessagesOf(messages, 'opening');
+  const freeDebateMessages = phaseMessagesOf(messages, 'freeDebate');
+  const closingMessages = phaseMessagesOf(messages, 'closing');
+  const actualFreeDebateRounds: ReportProcessMoment[] = [];
+
+  for (let index = 0; index < freeDebateMessages.length; index += 2) {
+    const roundMessages = freeDebateMessages.slice(index, index + 2);
+    const roundIndex = Math.floor(index / 2) + 1;
+
+    actualFreeDebateRounds.push(
+      buildProcessMoment(
+        'freeDebate',
+        `第${roundIndex}轮交锋`,
+        roundMessages,
+        userSide,
+        clashThemes,
+        roundIndex
+      )
+    );
+  }
+
+  const baseFocusLabels =
+    clashThemes.length > 0
+      ? clashThemes.slice(0, 2).map((theme) => normalizeClashLabel(theme.title))
+      : ['定义权', '因果链完整度'];
+  const openingMoment =
+    openingMessages.length > 0
+      ? buildProcessMoment('opening', '开篇陈词', openingMessages, userSide, clashThemes)
+      : buildSyntheticBoundaryMoment('opening', '开篇陈词', userSide, baseFocusLabels, 54, 58, 46);
+  const freeDebateMoments = Array.from({ length: TARGET_FREE_DEBATE_ROUNDS }, (_, index) =>
+    buildSyntheticFreeDebateMoment(index + 1, userSide, clashThemes, actualFreeDebateRounds[index])
+  );
+  const closingMoment =
+    closingMessages.length > 0
+      ? buildProcessMoment('closing', '总结陈词', closingMessages, userSide, clashThemes)
+      : buildSyntheticBoundaryMoment('closing', '总结陈词', userSide, baseFocusLabels, 72, 66, 58);
+
+  return [openingMoment, ...freeDebateMoments, closingMoment];
+}
+
 function buildStrategyMetrics(messages: DebateMessage[]): ReportStrategyMetric[] {
   return STRATEGY_DEFINITIONS.map((definition) => {
     const userText = messages
@@ -626,31 +878,135 @@ function buildClashPoints(
   }));
 }
 
-function buildTurningPoints(
-  timeline: ReportTimelineSegment[],
+function findTurningPointEvidence(
+  left: ReportProcessMoment,
+  right: ReportProcessMoment,
   evidenceSnippets: ReportEvidenceSnippet[],
-  clashPoints: ReportClashPoint[]
+  clashPoints: ReportClashPoint[],
+  favoredSide: DebateSide | 'balanced'
+) {
+  const clashTitleById = new Map(
+    clashPoints.map((clashPoint) => [clashPoint.id, normalizeClashLabel(clashPoint.title)])
+  );
+  const focusSet = new Set(mergeFocusLabels(left.focusLabels, right.focusLabels));
+
+  return evidenceSnippets
+    .map((item) => {
+      const evidenceClashLabel = item.clashPointId ? clashTitleById.get(item.clashPointId) : undefined;
+      const phaseScore = item.phase === right.phase ? 22 : item.phase === left.phase ? 14 : 0;
+      const focusScore = evidenceClashLabel && focusSet.has(evidenceClashLabel) ? 28 : 0;
+      const favoredScore =
+        favoredSide !== 'balanced' && item.side === favoredSide
+          ? 12
+          : favoredSide === 'balanced'
+            ? 6
+            : 0;
+
+      return {
+        item,
+        score: phaseScore + focusScore + favoredScore
+      };
+    })
+    .sort((leftCandidate, rightCandidate) => rightCandidate.score - leftCandidate.score)[0]?.item;
+}
+
+function buildTurningPoints(
+  processMoments: ReportProcessMoment[],
+  evidenceSnippets: ReportEvidenceSnippet[],
+  clashPoints: ReportClashPoint[],
+  userSide: DebateSide
 ): ReportTurningPoint[] {
-  return timeline.map((segment) => {
-    const evidence = evidenceSnippets.find((item) => item.phase === segment.phase);
-    const primaryClash = clashPoints.find(
-      (clashPoint) => clashPoint.id === segment.clashMetrics[0]?.clashPointId
+  const oppositeSide = userSide === 'proposition' ? 'opposition' : 'proposition';
+  const candidates = processMoments.slice(1).map((rightMoment, index) => {
+    const leftMoment = processMoments[index];
+    const leftGap = leftMoment.userMomentum - leftMoment.agentMomentum;
+    const rightGap = rightMoment.userMomentum - rightMoment.agentMomentum;
+    const leftFavoredSide: DebateSide | 'balanced' =
+      Math.abs(leftGap) <= 4 ? 'balanced' : leftGap > 0 ? userSide : oppositeSide;
+    const rightFavoredSide: DebateSide | 'balanced' =
+      Math.abs(rightGap) <= 4 ? 'balanced' : rightGap > 0 ? userSide : oppositeSide;
+    const signChanged = leftGap === 0 || rightGap === 0 || leftGap * rightGap < 0;
+    const dominantChanged = leftFavoredSide !== rightFavoredSide;
+    const heatSwing = Math.abs(rightMoment.clashHeat - leftMoment.clashHeat);
+    const minimumGap = Math.min(Math.abs(leftGap), Math.abs(rightGap));
+    const sharedFocusCount = leftMoment.focusLabels.filter((label) => rightMoment.focusLabels.includes(label)).length;
+    const score =
+      (signChanged ? 84 : 0) +
+      (dominantChanged ? 28 : 0) +
+      heatSwing +
+      Math.max(0, 18 - minimumGap) +
+      Math.max(0, 2 - sharedFocusCount) * 8;
+
+    return {
+      pairIndex: index,
+      leftMoment,
+      rightMoment,
+      leftGap,
+      rightGap,
+      leftFavoredSide,
+      rightFavoredSide,
+      signChanged,
+      dominantChanged,
+      heatSwing,
+      minimumGap,
+      score
+    };
+  });
+
+  const orderedCandidates = candidates
+    .filter((candidate) => candidate.signChanged)
+    .sort((left, right) => right.score - left.score);
+  const selectedCandidates = orderedCandidates.reduce<typeof orderedCandidates>((selected, candidate) => {
+    if (selected.length >= 3) {
+      return selected;
+    }
+
+    if (selected.some((item) => Math.abs(item.pairIndex - candidate.pairIndex) <= 1)) {
+      return selected;
+    }
+
+    return [...selected, candidate];
+  }, []);
+  return selectedCandidates.slice(0, 3).map((candidate) => {
+    const fromFocusText = candidate.leftMoment.focusLabels.join('、') || '节奏承接';
+    const toFocusText = candidate.rightMoment.focusLabels.join('、') || '核心交锋点';
+    const favoredSide = candidate.rightFavoredSide;
+    const evidence = findTurningPointEvidence(
+      candidate.leftMoment,
+      candidate.rightMoment,
+      evidenceSnippets,
+      clashPoints,
+      favoredSide
     );
-    const favoredSide = segment.dominantSide;
+    const title = `${candidate.leftMoment.label}到${candidate.rightMoment.label}之间出现关键交点`;
+    const trigger = `热度由 ${candidate.leftMoment.clashHeat} 变化到 ${candidate.rightMoment.clashHeat}，焦点从“${fromFocusText}”切到“${toFocusText}”`;
+    let impact = `这一段的节奏差距从 ${Math.abs(candidate.leftGap)} 收敛到 ${Math.abs(candidate.rightGap)}，说明双方开始围绕新的争点重新分配控场重心。`;
+
+    if (candidate.leftFavoredSide !== favoredSide && favoredSide !== 'balanced') {
+      impact = `${sideLabel(favoredSide)}在这里完成了一次节奏反超。你方节奏从 ${candidate.leftMoment.userMomentum} 变化到 ${candidate.rightMoment.userMomentum}，数字人从 ${candidate.leftMoment.agentMomentum} 变化到 ${candidate.rightMoment.agentMomentum}，而热度矩阵也同步从“${fromFocusText}”切到了“${toFocusText}”。`;
+    } else if (favoredSide === 'balanced') {
+      impact = `两条曲线在这里重新贴近，说明双方都在回应刚刚抬升的热点。热度矩阵从“${fromFocusText}”过渡到“${toFocusText}”，控场优势暂时回到拉锯。`;
+    } else if (candidate.heatSwing >= 10) {
+      impact = `${sideLabel(favoredSide)}虽然没有被立即反超，但这段热度抬升明显。你方节奏 ${candidate.leftMoment.userMomentum} -> ${candidate.rightMoment.userMomentum}，数字人 ${candidate.leftMoment.agentMomentum} -> ${candidate.rightMoment.agentMomentum}，说明热度矩阵的切换已经开始改写后续攻防。`;
+    }
 
     return {
       id: createId('turning-point'),
-      phase: segment.phase,
-      title:
-        primaryClash && segment.focusLabels.length > 0
-          ? `${phaseLabel(segment.phase)}阶段围绕“${primaryClash.title.replace('之争', '')}”出现明显转折`
-          : `${phaseLabel(segment.phase)}阶段完成了一次节奏切换`,
+      phase: candidate.rightMoment.phase,
+      title,
       favoredSide,
-      trigger: evidence?.excerpt ?? segment.keyShift,
-      impact:
-        favoredSide === 'balanced'
-          ? '这一阶段没有形成明确压制，更多是在为后续交锋积累材料'
-          : `${sideLabel(favoredSide)}在这一阶段更成功地把局部攻防收回到自己的主轴上`,
+      fromLabel: candidate.leftMoment.label,
+      toLabel: candidate.rightMoment.label,
+      fromUserMomentum: candidate.leftMoment.userMomentum,
+      toUserMomentum: candidate.rightMoment.userMomentum,
+      fromAgentMomentum: candidate.leftMoment.agentMomentum,
+      toAgentMomentum: candidate.rightMoment.agentMomentum,
+      fromHeat: candidate.leftMoment.clashHeat,
+      toHeat: candidate.rightMoment.clashHeat,
+      fromFocusLabels: candidate.leftMoment.focusLabels,
+      toFocusLabels: candidate.rightMoment.focusLabels,
+      trigger,
+      impact,
       evidenceId: evidence?.id
     };
   });
@@ -662,8 +1018,9 @@ function buildSummary(
   userTotal: number,
   agentTotal: number,
   strategies: ReportStrategyMetric[],
-  timeline: ReportTimelineSegment[],
-  clashPoints: ReportClashPoint[]
+  processMoments: ReportProcessMoment[],
+  clashPoints: ReportClashPoint[],
+  turningPoints: ReportTurningPoint[]
 ) {
   const favoredSide =
     userTotal >= agentTotal ? userSide : userSide === 'proposition' ? 'opposition' : 'proposition';
@@ -671,13 +1028,18 @@ function buildSummary(
     (left, right) =>
       Math.max(right.userCount, right.agentCount) - Math.max(left.userCount, left.agentCount)
   )[0];
-  const hottestPhase = [...timeline].sort((left, right) => right.clashHeat - left.clashHeat)[0];
+  const hottestMoment = [...processMoments].sort((left, right) => right.clashHeat - left.clashHeat)[0];
+  const decisiveTurningPoint = turningPoints[0];
   const topClashLabels = clashPoints.slice(0, 3).map((clashPoint) => clashPoint.title.replace('之争', ''));
+
+  const decisiveShift = decisiveTurningPoint
+    ? `${decisiveTurningPoint.fromLabel}到${decisiveTurningPoint.toLabel}之间出现关键交点，热度由 ${decisiveTurningPoint.fromHeat} 变化到 ${decisiveTurningPoint.toHeat}，焦点从“${decisiveTurningPoint.fromFocusLabels.join('、') || '节奏承接'}”切到“${decisiveTurningPoint.toFocusLabels.join('、') || '核心交锋点'}”，真正拉开差距的是“${strongestStrategy.label}”这类动作有没有连续落到同一条主线。`
+    : `${hottestMoment.label}是整场最关键的转折段，真正拉开差距的是“${strongestStrategy.label}”这类动作是否连续出现，以及是否能把${topClashLabels[0] ?? '核心交锋点'}稳稳压成己方主线`;
 
   return {
     favoredSide,
     overallJudgement: `围绕“${topic}”的这场模拟中，${sideLabel(favoredSide)}在整体论证完成度和节奏控制上略占上风，真正拉开差距的不是某一句漂亮话，而是谁更持续地把局部攻防回收到统一判断`,
-    decisiveShift: `${hottestPhase.label}是整场最关键的转折段，真正拉开差距的是“${strongestStrategy.label}”这类动作是否连续出现，以及是否能把${topClashLabels[0] ?? '核心交锋点'}稳稳压成己方主线`,
+    decisiveShift,
     styleTags:
       favoredSide === userSide
         ? ['主动压强', '框架清晰', '回收及时']
@@ -711,46 +1073,11 @@ function buildRecommendations(
   ];
 }
 
-function createMetricBar(label: string, leftValue: number, rightValue: number) {
-  const total = Math.max(leftValue + rightValue, 1);
-  const leftWidth = `${(leftValue / total) * 100}%`;
-  const rightWidth = `${(rightValue / total) * 100}%`;
-  const safeLabel = escapeHtml(label);
-
-  return `
-    <div style="margin-top:12px;padding:12px 14px;border-radius:18px;background:#ffffff;border:1px solid #d9e4f2">
-      <div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#20344a">
-        <strong>${safeLabel}</strong>
-        <span>你方 ${leftValue} · 数字人 ${rightValue}</span>
-      </div>
-      <div style="display:grid;gap:8px;margin-top:10px">
-        <div style="position:relative;height:10px;border-radius:999px;background:#eaf1f8;overflow:hidden">
-          <span style="position:absolute;inset:0 auto 0 0;width:${leftWidth};background:linear-gradient(90deg,#ff885f,#ffb091)"></span>
-        </div>
-        <div style="position:relative;height:10px;border-radius:999px;background:#eaf1f8;overflow:hidden">
-          <span style="position:absolute;inset:0 auto 0 0;width:${rightWidth};background:linear-gradient(90deg,#66b2ff,#94c8ff)"></span>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function createPrintHeatCell(label: string, score: number) {
-  const backgroundAlpha = clamp(0.14 + score / 130, 0.14, 0.88).toFixed(2);
-
-  return `
-    <div style="min-height:84px;display:grid;place-items:center;gap:8px;padding:12px;border-radius:14px;border:1px solid rgba(216,228,242,0.96);background:rgba(255,143,96,${backgroundAlpha});color:#173049">
-      <span style="font-size:12px;color:#4f6782">${escapeHtml(label)}</span>
-      <strong style="font-size:18px;line-height:1">${score}</strong>
-    </div>
-  `;
-}
-
 function createRadarSvgMarkup(report: DebateReport) {
   const chart = createRadarChartModel(report.scoreDimensions);
 
   return `
-    <svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="六维能力雷达图">
+    <svg xmlns="http://www.w3.org/2000/svg" width="${chart.width}" height="${chart.height}" viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="六维能力雷达图">
       ${chart.rings
       .map(
         (ring) => `
@@ -793,15 +1120,24 @@ function createRadarSvgMarkup(report: DebateReport) {
 }
 
 function createMomentumSvgMarkup(report: DebateReport) {
-  const chart = createMomentumChartModel(report.timeline);
+  const chart = createMomentumChartModel(report.processMoments);
+  const turningPointHighlights = buildReportTurningPointHighlights(report);
+  const turningPointMarkers = createMomentumTurningPointMarkers(chart, turningPointHighlights);
 
   return `
-    <svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="阶段节奏曲线图">
+    <svg xmlns="http://www.w3.org/2000/svg" width="${chart.width}" height="${chart.height}" viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="阶段节奏曲线图">
       ${chart.yTicks
       .map(
         (tick) => `
             <line x1="${chart.chartLeft}" y1="${tick.y}" x2="${chart.chartRight}" y2="${tick.y}" stroke="rgba(217,228,242,0.96)" stroke-width="1"></line>
             <text x="${chart.chartLeft - 10}" y="${tick.y + 4}" fill="#617993" font-size="12" text-anchor="end">${tick.value}</text>
+          `
+      )
+      .join('')}
+      ${turningPointMarkers
+      .map(
+        (marker) => `
+            <line x1="${marker.x}" y1="${chart.chartTop}" x2="${marker.x}" y2="${chart.chartBottom}" stroke="rgba(226,121,89,0.22)" stroke-width="1.5" stroke-dasharray="5 5"></line>
           `
       )
       .join('')}
@@ -815,6 +1151,17 @@ function createMomentumSvgMarkup(report: DebateReport) {
       .join('')}
       <path d="${chart.agentPath}" fill="none" stroke="#66b2ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
       <path d="${chart.userPath}" fill="none" stroke="#ff885f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+      ${turningPointMarkers
+      .map(
+        (marker) => `
+            <line x1="${marker.x}" y1="${marker.guideY1}" x2="${marker.x}" y2="${marker.guideY2}" stroke="#e98a62" stroke-width="1.8"></line>
+            <rect x="${marker.labelX}" y="${marker.labelY}" width="${marker.labelWidth}" height="${marker.labelHeight}" rx="13" fill="#fff4eb" stroke="rgba(233,138,98,0.52)"></rect>
+            <text x="${marker.labelX + marker.labelWidth / 2}" y="${marker.labelY + 17}" fill="#9a4f2f" font-size="11" font-weight="700" text-anchor="middle">${escapeHtml(marker.markerLabel)}</text>
+            <circle cx="${marker.x}" cy="${marker.y}" r="7" fill="#ffffff" stroke="#e98a62" stroke-width="3"></circle>
+            <circle cx="${marker.x}" cy="${marker.y}" r="3.2" fill="#e98a62"></circle>
+          `
+      )
+      .join('')}
       ${chart.points
       .map(
         (point) => `
@@ -828,23 +1175,562 @@ function createMomentumSvgMarkup(report: DebateReport) {
   `;
 }
 
-function createPdfCaptureRoot(report: DebateReport) {
-  const wrapper = document.createElement('div');
-  wrapper.style.position = 'fixed';
-  wrapper.style.left = '-20000px';
-  wrapper.style.top = '0';
-  wrapper.style.zIndex = '-1';
-  wrapper.style.pointerEvents = 'none';
-  wrapper.style.width = '794px';
-  wrapper.style.padding = '22px';
-  wrapper.style.background = '#eef3f8';
-  wrapper.style.color = '#122033';
-  wrapper.style.fontFamily = '"Noto Sans SC", "Microsoft YaHei", sans-serif';
-  wrapper.style.boxSizing = 'border-box';
+const PDF_FONT_NAME = 'HarmonyOSSansSC';
+const PDF_FONT_FILE = 'HarmonyOS_Sans_SC_Regular.ttf';
+const PDF_FONT_URL = '/fonts/HarmonyOS_Sans_SC_Regular.ttf';
 
-  const dimensionBlocks = report.scoreDimensions
-    .map((dimension) => createMetricBar(dimension.label, dimension.userScore, dimension.agentScore))
-    .join('');
+type PdfColor = [number, number, number];
+
+interface PdfContext {
+  doc: jsPDF;
+  marginX: number;
+  marginY: number;
+  pageWidth: number;
+  pageHeight: number;
+  contentWidth: number;
+  cursorY: number;
+  gap: number;
+}
+
+interface PdfLineSpec {
+  text: string;
+  fontSize: number;
+  color: PdfColor;
+  lineHeightFactor?: number;
+  gapAfter?: number;
+}
+
+interface PdfCardOptions {
+  fillColor?: PdfColor;
+  borderColor?: PdfColor;
+  padding?: number;
+  radius?: number;
+  minHeight?: number;
+}
+
+interface PdfComparisonCardOptions {
+  title: string;
+  description?: string;
+  leftLabel: string;
+  leftValue: number;
+  leftSummary?: string;
+  rightLabel: string;
+  rightValue: number;
+  rightSummary?: string;
+  maxValue?: number;
+  footer?: string;
+}
+
+interface PdfChartCardOptions {
+  title: string;
+  description?: string;
+  imageDataUrl: string;
+  aspectRatio: number;
+  legendText?: string;
+}
+
+const PDF_COLORS = {
+  heroBg: [248, 244, 236] as PdfColor,
+  cardBg: [255, 255, 255] as PdfColor,
+  cardAlt: [246, 249, 253] as PdfColor,
+  border: [217, 228, 242] as PdfColor,
+  title: [23, 48, 73] as PdfColor,
+  body: [32, 52, 74] as PdfColor,
+  muted: [97, 121, 147] as PdfColor,
+  accent: [209, 95, 44] as PdfColor,
+  user: [255, 136, 95] as PdfColor,
+  agent: [102, 178, 255] as PdfColor,
+  track: [233, 240, 248] as PdfColor,
+  white: [244, 248, 252] as PdfColor
+};
+
+let pdfFontBase64Promise: Promise<string> | null = null;
+
+function arrayBufferToBase64(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+
+  return window.btoa(binary);
+}
+
+async function loadPdfFontBase64() {
+  if (!pdfFontBase64Promise) {
+    pdfFontBase64Promise = fetch(PDF_FONT_URL).then(async (response) => {
+      if (!response.ok) {
+        throw new Error('PDF 字体资源加载失败');
+      }
+
+      return arrayBufferToBase64(await response.arrayBuffer());
+    });
+  }
+
+  return pdfFontBase64Promise;
+}
+
+async function ensurePdfFont(doc: jsPDF) {
+  const fontList = doc.getFontList();
+
+  if (!Object.prototype.hasOwnProperty.call(fontList, PDF_FONT_NAME)) {
+    const fontBase64 = await loadPdfFontBase64();
+
+    doc.addFileToVFS(PDF_FONT_FILE, fontBase64);
+    doc.addFont(PDF_FONT_FILE, PDF_FONT_NAME, 'normal');
+  }
+
+  doc.setFont(PDF_FONT_NAME, 'normal');
+}
+
+function createPdfContext(doc: jsPDF): PdfContext {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 34;
+  const marginY = 30;
+
+  return {
+    doc,
+    marginX,
+    marginY,
+    pageWidth,
+    pageHeight,
+    contentWidth: pageWidth - marginX * 2,
+    cursorY: marginY,
+    gap: 12
+  };
+}
+
+function addPdfPage(context: PdfContext) {
+  context.doc.addPage();
+  context.cursorY = context.marginY;
+}
+
+function ensurePdfSpace(context: PdfContext, height: number) {
+  if (context.cursorY + height > context.pageHeight - context.marginY) {
+    addPdfPage(context);
+  }
+}
+
+function measurePdfLine(
+  doc: jsPDF,
+  text: string,
+  width: number,
+  fontSize: number,
+  lineHeightFactor = 1.6
+) {
+  doc.setFont(PDF_FONT_NAME, 'normal');
+  doc.setFontSize(fontSize);
+
+  const lines = doc.splitTextToSize(text || ' ', width) as string[];
+
+  return {
+    lines,
+    height: lines.length * fontSize * lineHeightFactor
+  };
+}
+
+function measurePdfLines(doc: jsPDF, lines: PdfLineSpec[], width: number) {
+  return lines.reduce((totalHeight, line) => {
+    if (!line.text) {
+      return totalHeight;
+    }
+
+    const measured = measurePdfLine(
+      doc,
+      line.text,
+      width,
+      line.fontSize,
+      line.lineHeightFactor ?? 1.6
+    );
+
+    return totalHeight + measured.height + (line.gapAfter ?? 0);
+  }, 0);
+}
+
+function renderPdfLines(doc: jsPDF, x: number, top: number, width: number, lines: PdfLineSpec[]) {
+  let cursorY = top;
+
+  lines.forEach((line) => {
+    if (!line.text) {
+      return;
+    }
+
+    const lineHeightFactor = line.lineHeightFactor ?? 1.6;
+    const measured = measurePdfLine(doc, line.text, width, line.fontSize, lineHeightFactor);
+
+    doc.setFont(PDF_FONT_NAME, 'normal');
+    doc.setFontSize(line.fontSize);
+    doc.setTextColor(...line.color);
+    doc.text(measured.lines, x, cursorY + line.fontSize, { lineHeightFactor });
+    cursorY += measured.height + (line.gapAfter ?? 0);
+  });
+
+  return cursorY - top;
+}
+
+function renderPdfCard(context: PdfContext, lines: PdfLineSpec[], options: PdfCardOptions = {}) {
+  const padding = options.padding ?? 18;
+  const radius = options.radius ?? 18;
+  const fillColor = options.fillColor ?? PDF_COLORS.cardBg;
+  const borderColor = options.borderColor ?? PDF_COLORS.border;
+  const innerWidth = context.contentWidth - padding * 2;
+  const contentHeight = measurePdfLines(context.doc, lines, innerWidth);
+  const height = Math.max(options.minHeight ?? 0, contentHeight + padding * 2);
+
+  ensurePdfSpace(context, height);
+
+  context.doc.setFillColor(...fillColor);
+  context.doc.setDrawColor(...borderColor);
+  context.doc.roundedRect(
+    context.marginX,
+    context.cursorY,
+    context.contentWidth,
+    height,
+    radius,
+    radius,
+    'FD'
+  );
+
+  renderPdfLines(context.doc, context.marginX + padding, context.cursorY + padding, innerWidth, lines);
+  context.cursorY += height + context.gap;
+}
+
+function renderSectionHeading(context: PdfContext, eyebrow: string, title: string) {
+  ensurePdfSpace(context, 54);
+
+  const height = renderPdfLines(context.doc, context.marginX, context.cursorY, context.contentWidth, [
+    {
+      text: eyebrow,
+      fontSize: 11,
+      color: PDF_COLORS.accent,
+      lineHeightFactor: 1.2,
+      gapAfter: 4
+    },
+    {
+      text: title,
+      fontSize: 18,
+      color: PDF_COLORS.title,
+      lineHeightFactor: 1.28
+    }
+  ]);
+
+  context.cursorY += height + 8;
+}
+
+function drawPdfBar(
+  doc: jsPDF,
+  x: number,
+  top: number,
+  width: number,
+  label: string,
+  value: number,
+  maxValue: number,
+  fillColor: PdfColor
+) {
+  doc.setFont(PDF_FONT_NAME, 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(...PDF_COLORS.title);
+  doc.text(label, x, top + 11);
+  doc.text(String(value), x + width, top + 11, { align: 'right' });
+
+  doc.setFillColor(...PDF_COLORS.track);
+  doc.roundedRect(x, top + 18, width, 8, 4, 4, 'F');
+
+  if (value > 0) {
+    const ratio = clamp(value / Math.max(maxValue, 1), 0, 1);
+    const fillWidth = Math.max(width * ratio, 12);
+
+    doc.setFillColor(...fillColor);
+    doc.roundedRect(x, top + 18, fillWidth, 8, 4, 4, 'F');
+  }
+
+  return 34;
+}
+
+function renderComparisonCard(context: PdfContext, options: PdfComparisonCardOptions) {
+  const padding = 18;
+  const innerWidth = context.contentWidth - padding * 2;
+  const maxValue = Math.max(options.maxValue ?? 0, options.leftValue, options.rightValue, 1);
+  const descriptionHeight = options.description
+    ? measurePdfLine(context.doc, options.description, innerWidth, 11, 1.6).height
+    : 0;
+  const leftSummaryHeight = options.leftSummary
+    ? measurePdfLine(context.doc, options.leftSummary, innerWidth, 11, 1.65).height
+    : 0;
+  const rightSummaryHeight = options.rightSummary
+    ? measurePdfLine(context.doc, options.rightSummary, innerWidth, 11, 1.65).height
+    : 0;
+  const footerHeight = options.footer
+    ? measurePdfLine(context.doc, options.footer, innerWidth, 11, 1.65).height
+    : 0;
+  const cardHeight =
+    padding * 2 +
+    20 +
+    (descriptionHeight > 0 ? descriptionHeight + 8 : 4) +
+    34 +
+    (leftSummaryHeight > 0 ? leftSummaryHeight + 10 : 8) +
+    34 +
+    (rightSummaryHeight > 0 ? rightSummaryHeight + 10 : 0) +
+    (footerHeight > 0 ? footerHeight + 8 : 0);
+
+  ensurePdfSpace(context, cardHeight);
+
+  context.doc.setFillColor(...PDF_COLORS.cardBg);
+  context.doc.setDrawColor(...PDF_COLORS.border);
+  context.doc.roundedRect(
+    context.marginX,
+    context.cursorY,
+    context.contentWidth,
+    cardHeight,
+    18,
+    18,
+    'FD'
+  );
+
+  let cursorY = context.cursorY + padding;
+
+  cursorY += renderPdfLines(context.doc, context.marginX + padding, cursorY, innerWidth, [
+    {
+      text: options.title,
+      fontSize: 14,
+      color: PDF_COLORS.title,
+      lineHeightFactor: 1.28,
+      gapAfter: options.description ? 6 : 0
+    },
+    ...(options.description
+      ? [
+        {
+          text: options.description,
+          fontSize: 11,
+          color: PDF_COLORS.muted,
+          lineHeightFactor: 1.6
+        }
+      ]
+      : [])
+  ]);
+
+  cursorY += 6;
+  cursorY += drawPdfBar(
+    context.doc,
+    context.marginX + padding,
+    cursorY,
+    innerWidth,
+    options.leftLabel,
+    options.leftValue,
+    maxValue,
+    PDF_COLORS.user
+  );
+
+  if (options.leftSummary) {
+    cursorY += renderPdfLines(context.doc, context.marginX + padding, cursorY, innerWidth, [
+      {
+        text: options.leftSummary,
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.65
+      }
+    ]);
+    cursorY += 10;
+  } else {
+    cursorY += 8;
+  }
+
+  cursorY += drawPdfBar(
+    context.doc,
+    context.marginX + padding,
+    cursorY,
+    innerWidth,
+    options.rightLabel,
+    options.rightValue,
+    maxValue,
+    PDF_COLORS.agent
+  );
+
+  if (options.rightSummary) {
+    cursorY += renderPdfLines(context.doc, context.marginX + padding, cursorY, innerWidth, [
+      {
+        text: options.rightSummary,
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.65
+      }
+    ]);
+    cursorY += 10;
+  }
+
+  if (options.footer) {
+    renderPdfLines(context.doc, context.marginX + padding, cursorY, innerWidth, [
+      {
+        text: options.footer,
+        fontSize: 11,
+        color: PDF_COLORS.muted,
+        lineHeightFactor: 1.65
+      }
+    ]);
+  }
+
+  context.cursorY += cardHeight + context.gap;
+}
+
+function loadImageFromSource(source: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('图表图片渲染失败'));
+    image.src = source;
+  });
+}
+
+async function svgMarkupToPngDataUrl(svgMarkup: string, width: number, height: number) {
+  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
+
+  try {
+    const image = await loadImageFromSource(blobUrl);
+    const canvas = document.createElement('canvas');
+    const scale = 2;
+
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+
+    const context = canvas.getContext('2d');
+
+    if (!context) {
+      throw new Error('图表绘制上下文创建失败');
+    }
+
+    context.scale(scale, scale);
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+function renderChartCard(context: PdfContext, options: PdfChartCardOptions) {
+  const padding = 18;
+  const innerWidth = context.contentWidth - padding * 2;
+  const imageHeight = innerWidth / options.aspectRatio;
+  const textHeight = measurePdfLines(context.doc, [
+    {
+      text: options.title,
+      fontSize: 14,
+      color: PDF_COLORS.title,
+      lineHeightFactor: 1.28,
+      gapAfter: options.description ? 6 : 0
+    },
+    ...(options.description
+      ? [
+        {
+          text: options.description,
+          fontSize: 11,
+          color: PDF_COLORS.muted,
+          lineHeightFactor: 1.6,
+          gapAfter: 10
+        }
+      ]
+      : [])
+  ], innerWidth);
+  const legendHeight = options.legendText
+    ? measurePdfLine(context.doc, options.legendText, innerWidth, 11, 1.6).height + 8
+    : 0;
+  const cardHeight = padding * 2 + textHeight + imageHeight + legendHeight;
+
+  ensurePdfSpace(context, cardHeight);
+
+  context.doc.setFillColor(...PDF_COLORS.cardBg);
+  context.doc.setDrawColor(...PDF_COLORS.border);
+  context.doc.roundedRect(
+    context.marginX,
+    context.cursorY,
+    context.contentWidth,
+    cardHeight,
+    18,
+    18,
+    'FD'
+  );
+
+  let cursorY = context.cursorY + padding;
+
+  cursorY += renderPdfLines(context.doc, context.marginX + padding, cursorY, innerWidth, [
+    {
+      text: options.title,
+      fontSize: 14,
+      color: PDF_COLORS.title,
+      lineHeightFactor: 1.28,
+      gapAfter: options.description ? 6 : 0
+    },
+    ...(options.description
+      ? [
+        {
+          text: options.description,
+          fontSize: 11,
+          color: PDF_COLORS.muted,
+          lineHeightFactor: 1.6,
+          gapAfter: 10
+        }
+      ]
+      : [])
+  ]);
+
+  context.doc.addImage(
+    options.imageDataUrl,
+    'PNG',
+    context.marginX + padding,
+    cursorY,
+    innerWidth,
+    imageHeight,
+    undefined,
+    'FAST'
+  );
+  cursorY += imageHeight;
+
+  if (options.legendText) {
+    cursorY += 8;
+    renderPdfLines(context.doc, context.marginX + padding, cursorY, innerWidth, [
+      {
+        text: options.legendText,
+        fontSize: 11,
+        color: PDF_COLORS.muted,
+        lineHeightFactor: 1.6
+      }
+    ]);
+  }
+
+  context.cursorY += cardHeight + context.gap;
+}
+
+async function exportDebateReportPdf(report: DebateReport) {
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'pt',
+    format: 'a4',
+    compress: true
+  });
+
+  await ensurePdfFont(pdf);
+
+  const context = createPdfContext(pdf);
+  const radarChart = createRadarChartModel(report.scoreDimensions);
+  const momentumChart = createMomentumChartModel(report.processMoments);
+  const [radarImageDataUrl, momentumImageDataUrl] = await Promise.all([
+    svgMarkupToPngDataUrl(createRadarSvgMarkup(report), radarChart.width, radarChart.height),
+    svgMarkupToPngDataUrl(createMomentumSvgMarkup(report), momentumChart.width, momentumChart.height)
+  ]);
+  const coreClaims = buildReportCoreClaims(report);
+  const styleProfiles = buildReportStyleProfiles(report);
+  const turningPointHighlights = buildReportTurningPointHighlights(report);
+  const phaseSummaries = buildReportPhaseSummaries(report);
+  const highlightEvidence = buildReportHighlightEvidence(report);
+  const coachingBuckets = buildReportCoachingBuckets(report);
+  const primaryClash = report.clashPoints[0];
   const userStrongestDimension = [...report.scoreDimensions].sort(
     (left, right) => right.userScore - left.userScore
   )[0];
@@ -855,515 +1741,251 @@ function createPdfCaptureRoot(report: DebateReport) {
     (left, right) =>
       Math.abs(left.userScore - left.agentScore) - Math.abs(right.userScore - right.agentScore)
   )[0];
-  const phaseBlocks = report.timeline
-    .map((segment) => {
-      const focusText =
-        segment.focusLabels.length > 0
-          ? segment.focusLabels.map((label) => escapeHtml(label)).join('、')
-          : '本阶段没有单点爆发';
+  const topClashText = primaryClash?.title.replace('之争', '') ?? report.summary.topClashLabels[0] ?? '待补充';
+  const strategyComboText = report.strategyCombos.length
+    ? report.strategyCombos
+      .map((combo) => `${combo.label}（${combo.totalCount} 次）：${combo.explanation}`)
+      .join('；')
+    : '当前样本还不足以形成稳定的策略组合。';
 
-      return `
-        <div class="phase-card">
-          <div class="row-between">
-            <div>
-              <div class="eyebrow">${escapeHtml(segment.label)}</div>
-              <div class="phase-title">${sideOutcomeLabel(segment.dominantSide)}</div>
-            </div>
-            <span class="tag">热度 ${segment.clashHeat}</span>
-          </div>
-          <div class="subtle">主要交锋 ${focusText}</div>
-          <div class="paragraph">${escapeHtml(segment.keyShift)}</div>
-        </div>
-      `;
-    })
-    .join('');
-  const hottestSegment = [...report.timeline].sort((left, right) => right.clashHeat - left.clashHeat)[0];
-  const widestGapSegment = [...report.timeline].sort(
-    (left, right) =>
-      Math.abs(right.userMomentum - right.agentMomentum) -
-      Math.abs(left.userMomentum - left.agentMomentum)
-  )[0];
-  const heatMatrixRows = report.clashPoints
-    .map((clashPoint) => {
-      const cells = report.timeline
-        .map((segment) => {
-          const score =
-            segment.clashMetrics.find((metric) => metric.clashPointId === clashPoint.id)?.score ?? 0;
-
-          return createPrintHeatCell(phaseLabel(segment.phase), score);
-        })
-        .join('');
-
-      return `
-        <div class="heat-row-card">
-          <div class="heat-label-cell">
-            <div class="heat-label-title">${escapeHtml(clashPoint.title)}</div>
-            <div class="small-paragraph">${escapeHtml(clashPoint.summary)}</div>
-          </div>
-          <div class="heat-metric-grid">${cells}</div>
-        </div>
-      `;
-    })
-    .join('');
-  const clashBlocks = report.clashPoints
-    .map(
-      (clashPoint) => `
-        <div class="card-block">
-          <div class="row-between">
-            <h3>${escapeHtml(clashPoint.title)}</h3>
-            <span class="tag">${sideOutcomeLabel(clashPoint.favoredSide)} · 热度 ${clashPoint.heat}</span>
-          </div>
-          <p class="paragraph">${escapeHtml(clashPoint.summary)}</p>
-          <p class="paragraph"><strong>你方立场：</strong>${escapeHtml(clashPoint.userViewpoint)}</p>
-          <p class="paragraph"><strong>数字人立场：</strong>${escapeHtml(clashPoint.agentViewpoint)}</p>
-          <p class="paragraph"><strong>回看建议：</strong>${escapeHtml(clashPoint.takeaway)}</p>
-        </div>
-      `
-    )
-    .join('');
-  const turningPointBlocks = report.turningPoints
-    .map(
-      (turningPoint) => `
-        <div class="card-block">
-          <div class="row-between">
-            <div>
-              <div class="eyebrow">${escapeHtml(phaseLabel(turningPoint.phase))}</div>
-              <h3>${escapeHtml(turningPoint.title)}</h3>
-            </div>
-            <span class="tag">${sideOutcomeLabel(turningPoint.favoredSide)}</span>
-          </div>
-          <p class="paragraph">${escapeHtml(turningPoint.trigger)}</p>
-          <p class="small-paragraph">${escapeHtml(turningPoint.impact)}</p>
-        </div>
-      `
-    )
-    .join('');
-  const strategyBlocks = report.strategies
-    .map((strategy) => createMetricBar(strategy.label, strategy.userCount, strategy.agentCount))
-    .join('');
-  const comboBlocks = report.strategyCombos
-    .map(
-      (combo) => `
-        <div class="combo-card">
-          <div class="row-between">
-            <strong>${escapeHtml(combo.label)}</strong>
-            <span>${combo.totalCount} 次</span>
-          </div>
-          <div class="small-paragraph">${escapeHtml(combo.explanation)}</div>
-        </div>
-      `
-    )
-    .join('');
-  const evidenceBlocks = report.evidenceSnippets
-    .map(
-      (item) => `
-        <div class="card-block evidence-card">
-          <div class="eyebrow">${escapeHtml(item.impactLabel)}</div>
-          <div class="small-paragraph">${phaseLabel(item.phase)} · ${ownerLabel(item.speaker)} · ${sideLabel(item.side)}</div>
-          <p class="paragraph">“${escapeHtml(item.excerpt)}”</p>
-          <p class="small-paragraph">${escapeHtml(item.explanation)}</p>
-        </div>
-      `
-    )
-    .join('');
-  const recommendationRows = report.recommendations
-    .map(
-      (recommendation, index) => `
-        <li>${index + 1}. ${escapeHtml(recommendation)}</li>
-      `
-    )
-    .join('');
-  const summaryTagBlocks = report.summary.styleTags
-    .map(
-      (tag) => `
-        <span class="tag">${escapeHtml(tag)}</span>
-      `
-    )
-    .join('');
-  const topClashText = report.summary.topClashLabels.map((label) => escapeHtml(label)).join('、');
-  wrapper.innerHTML = `
-    <style>
-      * { box-sizing: border-box; }
-      .pdf-root { display: grid; gap: 16px; }
-      .pdf-block { break-inside: avoid; }
-      .hero {
-        padding: 24px 26px;
-        border-radius: 24px;
-        background: linear-gradient(135deg, #15273d, #214667);
-        color: #f4f8fc;
+  renderPdfCard(
+    context,
+    [
+      {
+        text: '赛后分析报告',
+        fontSize: 11,
+        color: PDF_COLORS.accent,
+        lineHeightFactor: 1.2,
+        gapAfter: 6
+      },
+      {
+        text: report.topic,
+        fontSize: 24,
+        color: PDF_COLORS.title,
+        gapAfter: 10
+      },
+      {
+        text: `用户持方：${sideLabel(report.userSide)}    生成时间：${formatReportGeneratedAt(report.generatedAt)}`,
+        fontSize: 10,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.5,
+        gapAfter: 4
+      },
+      {
+        text: `关键交锋：${topClashText}`,
+        fontSize: 10,
+        color: PDF_COLORS.muted,
+        lineHeightFactor: 1.5
       }
-      .hero-title { margin: 10px 0 8px; font-size: 30px; line-height: 1.12; }
-      .hero-copy { margin: 0; color: rgba(244,248,252,0.88); line-height: 1.82; }
-      .summary-grid,
-      .chart-grid,
-      .note-grid,
-      .combo-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
-      }
-      .chart-grid { align-items: start; }
-      .summary-card,
-      .section,
-      .chart-card,
-      .card-block,
-      .phase-card,
-      .combo-card,
-      .note-card,
-      .heat-row-card {
-        padding: 16px 18px;
-        border-radius: 18px;
-        background: #ffffff;
-        border: 1px solid #d9e4f2;
-      }
-      .section {
-        display: grid;
-        gap: 14px;
-        padding: 18px 20px;
-        border-radius: 22px;
-      }
-      .section-head { display: grid; gap: 6px; }
-      .eyebrow {
-        color: #617993;
-        font-size: 12px;
-        letter-spacing: 0.04em;
-      }
-      .section-title,
-      .phase-title,
-      h3 {
-        margin: 0;
-        color: #13253c;
-      }
-      .section-title { font-size: 20px; }
-      .subtle,
-      .small-paragraph,
-      .summary-card p,
-      li,
-      .note-card p {
-        color: #4f6782;
-        line-height: 1.75;
-      }
-      .summary-card strong,
-      .note-card strong { color: #173049; }
-      .paragraph { margin: 0; line-height: 1.82; color: #20344a; }
-      .row-between {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 12px;
-      }
-      .tag-list,
-      .legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-      .tag {
-        display: inline-flex;
-        align-items: center;
-        min-height: 28px;
-        padding: 0 10px;
-        border-radius: 999px;
-        background: #edf3fb;
-        color: #4f6782;
-        font-size: 12px;
-      }
-      .legend-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        color: #4f6782;
-        font-size: 12px;
-      }
-      .legend-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 999px;
-      }
-      .legend-dot-user { background: #ff885f; }
-      .legend-dot-agent { background: #66b2ff; }
-      .legend-dot-heat { background: rgba(255,176,121,0.72); }
-      .chart-notes-stack,
-      .phase-grid,
-      .heat-table,
-      .evidence-grid { display: grid; gap: 12px; }
-      .note-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .note-card { background: #f6f9fd; }
-      .note-card strong { display: block; margin: 6px 0; font-size: 16px; }
-      .heat-row-card { display: grid; gap: 12px; }
-      .heat-label-cell { display: grid; gap: 6px; }
-      .heat-label-title { font-size: 14px; font-weight: 700; color: #13253c; }
-      .heat-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-      .combo-card { background: #f1f6fc; }
-      .metric-block { margin-top: 12px; }
-      .metric-block:first-child { margin-top: 0; }
-      ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
-      svg { width: 100%; height: auto; display: block; }
-    </style>
+    ],
+    {
+      fillColor: PDF_COLORS.heroBg,
+      borderColor: PDF_COLORS.border,
+      padding: 22,
+      radius: 24
+    }
+  );
 
-    <div class="pdf-root">
-      <section data-pdf-block class="pdf-block hero">
-        <div class="eyebrow" style="color: rgba(244,248,252,0.72);">赛后分析报告</div>
-        <h1 class="hero-title">${escapeHtml(report.topic)}</h1>
-        <p class="hero-copy">${escapeHtml(report.summary.overallJudgement)}</p>
-        <div class="tag-list" style="margin-top: 14px;">
-          <span class="tag">用户持方 ${sideLabel(report.userSide)}</span>
-          <span class="tag">关键交锋 ${topClashText}</span>
-          <span class="tag">生成时间 ${escapeHtml(report.generatedAt)}</span>
-        </div>
-      </section>
+  renderPdfCard(context, [
+    { text: '整体概览', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    { text: sideOutcomeLabel(report.summary.favoredSide), fontSize: 15, color: PDF_COLORS.title, gapAfter: 6 },
+    { text: report.summary.styleNarrative, fontSize: 11, color: PDF_COLORS.body, lineHeightFactor: 1.72 }
+  ]);
+  renderPdfCard(context, [
+    { text: '交锋焦点', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    { text: topClashText, fontSize: 15, color: PDF_COLORS.title, gapAfter: 6 },
+    {
+      text: primaryClash?.summary ?? '这里展示整场辩论最核心的 clash point，以及它为什么成为全场的主轴。',
+      fontSize: 11,
+      color: PDF_COLORS.body,
+      lineHeightFactor: 1.72
+    }
+  ]);
+  renderPdfCard(context, [
+    { text: '核心主张', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    {
+      text: `围绕“${coreClaims.focusLabel}”的双方主张`,
+      fontSize: 15,
+      color: PDF_COLORS.title,
+      gapAfter: 6
+    },
+    { text: `你方：${coreClaims.userClaim}`, fontSize: 11, color: PDF_COLORS.body, lineHeightFactor: 1.72, gapAfter: 8 },
+    { text: `数字人：${coreClaims.agentClaim}`, fontSize: 11, color: PDF_COLORS.body, lineHeightFactor: 1.72 }
+  ]);
+  renderPdfCard(context, [
+    { text: '风格画像', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    { text: '双方风格分区', fontSize: 15, color: PDF_COLORS.title, gapAfter: 6 },
+    {
+      text: `${styleProfiles[0]?.title ?? '你方风格'}：${styleProfiles[0]?.labels.join('、') ?? '待补充'}`,
+      fontSize: 11,
+      color: PDF_COLORS.body,
+      lineHeightFactor: 1.72,
+      gapAfter: 8
+    },
+    {
+      text: `${styleProfiles[1]?.title ?? '数字人风格'}：${styleProfiles[1]?.labels.join('、') ?? '待补充'}`,
+      fontSize: 11,
+      color: PDF_COLORS.body,
+      lineHeightFactor: 1.72
+    }
+  ]);
 
-      <section data-pdf-block class="pdf-block">
-        <div class="summary-grid">
-          <article class="summary-card">
-            <div class="eyebrow">整体概览</div>
-            <strong>${sideOutcomeLabel(report.summary.favoredSide)}</strong>
-            <p>${escapeHtml(report.summary.styleNarrative)}</p>
-          </article>
-          <article class="summary-card">
-            <div class="eyebrow">关键转折</div>
-            <strong>${escapeHtml(report.turningPoints[0]?.title ?? '关键转折待补充')}</strong>
-            <p>${escapeHtml(report.summary.decisiveShift)}</p>
-          </article>
-          <article class="summary-card">
-            <div class="eyebrow">交锋焦点</div>
-            <strong>本场最关键的三个点</strong>
-            <p>${topClashText}</p>
-          </article>
-          <article class="summary-card">
-            <div class="eyebrow">风格画像</div>
-            <strong>策略标签</strong>
-            <div class="tag-list" style="margin-top: 10px;">${summaryTagBlocks}</div>
-          </article>
-        </div>
-      </section>
+  renderSectionHeading(context, '能力对比', '六维能力雷达与分项解读');
+  renderChartCard(context, {
+    title: '六维能力雷达图',
+    description: '越接近外圈，说明该维度表现越稳定。',
+    imageDataUrl: radarImageDataUrl,
+    aspectRatio: radarChart.width / radarChart.height,
+    legendText: '橙色轮廓代表你方，蓝色轮廓代表数字人。'
+  });
+  renderPdfCard(context, [
+    { text: '你方最强维度', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    {
+      text: `${userStrongestDimension?.label ?? '待补充'}：${userStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}`,
+      fontSize: 11,
+      color: PDF_COLORS.body,
+      lineHeightFactor: 1.72,
+      gapAfter: 10
+    },
+    { text: '数字人最强维度', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    {
+      text: `${agentStrongestDimension?.label ?? '待补充'}：${agentStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}`,
+      fontSize: 11,
+      color: PDF_COLORS.body,
+      lineHeightFactor: 1.72,
+      gapAfter: 10
+    },
+    { text: '最胶着维度', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    {
+      text: closestDimension
+        ? `${closestDimension.label}：你方 ${closestDimension.userScore} 分，数字人 ${closestDimension.agentScore} 分，说明这一维度最接近真实拉锯。`
+        : '当前样本还不足以形成稳定判断。',
+      fontSize: 11,
+      color: PDF_COLORS.body,
+      lineHeightFactor: 1.72
+    }
+  ]);
 
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">能力对比</div>
-          <div class="section-title">六维能力雷达与分项解读</div>
-        </div>
-        <div class="chart-grid">
-          <article class="chart-card">
-            <div class="eyebrow">六维能力雷达图</div>
-            ${createRadarSvgMarkup(report)}
-            <div class="legend">
-              <span class="legend-item"><i class="legend-dot legend-dot-user"></i>你方轮廓</span>
-              <span class="legend-item"><i class="legend-dot legend-dot-agent"></i>数字人轮廓</span>
-            </div>
-          </article>
-          <article class="chart-card">
-            <div class="eyebrow">读图重点</div>
-            <div class="chart-notes-stack">
-              <article class="note-card">
-                <span class="eyebrow">你方最强维度</span>
-                <strong>${escapeHtml(userStrongestDimension?.label ?? '待补充')}</strong>
-                <p>${escapeHtml(userStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。')}</p>
-              </article>
-              <article class="note-card">
-                <span class="eyebrow">数字人最强维度</span>
-                <strong>${escapeHtml(agentStrongestDimension?.label ?? '待补充')}</strong>
-                <p>${escapeHtml(agentStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。')}</p>
-              </article>
-              <article class="note-card">
-                <span class="eyebrow">最胶着维度</span>
-                <strong>${escapeHtml(closestDimension?.label ?? '待补充')}</strong>
-                <p>${escapeHtml(
-    closestDimension
-      ? `你方 ${closestDimension.userScore} 分，数字人 ${closestDimension.agentScore} 分，说明这一维度最接近真实拉锯。`
-      : '当前样本还不足以形成稳定判断。'
-  )}</p>
-              </article>
-            </div>
-          </article>
-        </div>
-        <div>${dimensionBlocks}</div>
-      </section>
+  renderSectionHeading(context, '辩论进程', '阶段节奏曲线与三阶段总结');
+  renderChartCard(context, {
+    title: '阶段节奏曲线',
+    description: '柱体表示交锋热度，折线表示双方在开篇、自由辩各轮与总结阶段的控场力度，图中已标出转折点X。',
+    imageDataUrl: momentumImageDataUrl,
+    aspectRatio: momentumChart.width / momentumChart.height,
+    legendText: '橙线代表你方节奏，蓝线代表数字人节奏，柱体代表交锋热度。'
+  });
+  if (phaseSummaries.length > 0) {
+    renderPdfCard(context, [
+      { text: '按三阶段复盘', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+      {
+        text: '图中的“转折点X”继续用于标记曲线交点，下方卡片改为按开篇陈词、自由辩论、总结陈词三个环节分别总结节奏表现。',
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.72
+      }
+    ], { fillColor: PDF_COLORS.cardAlt });
+  }
 
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">过程演化</div>
-          <div class="section-title">阶段节奏曲线与热度矩阵</div>
-        </div>
-        <article class="chart-card">
-          <div class="eyebrow">阶段节奏曲线</div>
-          ${createMomentumSvgMarkup(report)}
-          <div class="legend">
-            <span class="legend-item"><i class="legend-dot legend-dot-heat"></i>交锋热度</span>
-            <span class="legend-item"><i class="legend-dot legend-dot-user"></i>你方节奏</span>
-            <span class="legend-item"><i class="legend-dot legend-dot-agent"></i>数字人节奏</span>
-          </div>
-        </article>
-        <div class="note-grid">
-          <article class="note-card">
-            <span class="eyebrow">最热阶段</span>
-            <strong>${escapeHtml(hottestSegment?.label ?? '待补充')}</strong>
-            <p>${escapeHtml(
-    hottestSegment
-      ? `${hottestSegment.clashHeat} 点热度，对应的焦点主要落在 ${hottestSegment.focusLabels.join('、') || '节奏切换'
-      }。`
-      : '当前样本还不足以形成稳定判断。'
-  )}</p>
-          </article>
-          <article class="note-card">
-            <span class="eyebrow">控场差距最大</span>
-            <strong>${escapeHtml(widestGapSegment?.label ?? '待补充')}</strong>
-            <p>${escapeHtml(
-    widestGapSegment
-      ? `${sideOutcomeLabel(widestGapSegment.dominantSide)}，说明这一段最能看出谁在主动组织攻防。`
-      : '当前样本还不足以形成稳定判断。'
-  )}</p>
-          </article>
-          <article class="note-card">
-            <span class="eyebrow">过程提示</span>
-            <strong>先看曲线，再看矩阵</strong>
-            <p>先用曲线判断节奏变化，再用热度矩阵定位到底是哪一个交锋点把局势推高。</p>
-          </article>
-        </div>
-        <div class="phase-grid">${phaseBlocks}</div>
-        <div class="heat-table">${heatMatrixRows}</div>
-      </section>
+  phaseSummaries.forEach((summary, index) => {
+    renderPdfCard(context, [
+      { text: `${summary.label} · ${sideOutcomeLabel(summary.favoredSide)}`, fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+      { text: summary.eyebrow, fontSize: 10, color: PDF_COLORS.muted, lineHeightFactor: 1.5, gapAfter: 6 },
+      {
+        text: summary.title,
+        fontSize: 14,
+        color: PDF_COLORS.title,
+        gapAfter: 6
+      },
+      {
+        text: summary.heatShiftLabel,
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.72,
+        gapAfter: 6
+      },
+      {
+        text: summary.focusShiftLabel,
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.72,
+        gapAfter: 6
+      },
+      { text: summary.explanation, fontSize: 11, color: PDF_COLORS.muted, lineHeightFactor: 1.72 }
+    ], index % 2 === 0 ? { fillColor: PDF_COLORS.cardAlt } : undefined);
+  });
 
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">核心交锋</div>
-          <div class="section-title">核心交锋点</div>
-        </div>
-        <div class="phase-grid">${clashBlocks}</div>
-      </section>
+  if (phaseSummaries.length === 0) {
+    renderPdfCard(context, [
+      { text: '当前样本里还没有形成完整阶段总结', fontSize: 14, color: PDF_COLORS.title, gapAfter: 6 },
+      {
+        text: '补充更多回合内容后，这里会按开篇陈词、自由辩论、总结陈词分别生成阶段复盘。',
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.72
+      }
+    ]);
+  }
 
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">转折复盘</div>
-          <div class="section-title">关键转折点</div>
-        </div>
-        <div class="phase-grid">${turningPointBlocks}</div>
-      </section>
+  renderSectionHeading(context, '关键证据区', '关键转折证据');
+  highlightEvidence.forEach((item) => {
+    renderPdfCard(context, [
+      { text: item.impactLabel, fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+      {
+        text: `${reportPhaseLabel(item.phase)} · ${ownerLabel(item.speaker)} · ${sideLabel(item.side)}`,
+        fontSize: 10,
+        color: PDF_COLORS.muted,
+        lineHeightFactor: 1.5,
+        gapAfter: 6
+      },
+      { text: `“${item.excerpt}”`, fontSize: 11, color: PDF_COLORS.body, lineHeightFactor: 1.72, gapAfter: 6 },
+      { text: item.explanation, fontSize: 11, color: PDF_COLORS.muted, lineHeightFactor: 1.72 }
+    ]);
+  });
 
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">策略使用</div>
-          <div class="section-title">策略对比与组合</div>
-        </div>
-        <div>${strategyBlocks}</div>
-        <div class="combo-grid">${comboBlocks}</div>
-      </section>
-
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">关键证据</div>
-          <div class="section-title">关键回合证据</div>
-        </div>
-        <div class="evidence-grid">${evidenceBlocks}</div>
-      </section>
-
-      <section data-pdf-block class="pdf-block section">
-        <div class="section-head">
-          <div class="eyebrow">训练建议</div>
-          <div class="section-title">下一轮训练建议</div>
-        </div>
-        <ol>${recommendationRows}</ol>
-      </section>
-    </div>
-  `;
-
-  return wrapper;
-}
-
-async function waitForNextPaint() {
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        resolve();
-      });
+  renderSectionHeading(context, '策略区', '策略对比与组合');
+  const maxStrategyCount = report.strategies.reduce(
+    (maxCount, strategy) => Math.max(maxCount, strategy.userCount, strategy.agentCount),
+    1
+  );
+  report.strategies.forEach((strategy) => {
+    renderComparisonCard(context, {
+      title: strategy.label,
+      description: strategy.contrast,
+      leftLabel: '你方',
+      leftValue: strategy.userCount,
+      leftSummary: strategy.userSummary,
+      rightLabel: '数字人',
+      rightValue: strategy.agentCount,
+      rightSummary: strategy.agentSummary,
+      maxValue: maxStrategyCount,
+      footer: strategy.combinationHint
     });
   });
-}
+  renderPdfCard(context, [
+    { text: '常见策略组合', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    { text: strategyComboText, fontSize: 11, color: PDF_COLORS.body, lineHeightFactor: 1.72 }
+  ]);
 
-function triggerPdfDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
+  renderSectionHeading(context, '总结与建议区', '全场总结与针对性提升建议');
+  renderPdfCard(context, [
+    { text: '全场总结', fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+    { text: report.summary.overallJudgement, fontSize: 11, color: PDF_COLORS.body, lineHeightFactor: 1.72, gapAfter: 8 },
+    { text: report.summary.decisiveShift, fontSize: 11, color: PDF_COLORS.muted, lineHeightFactor: 1.72 }
+  ]);
+  coachingBuckets.forEach((bucket) => {
+    renderPdfCard(context, [
+      { text: bucket.title, fontSize: 11, color: PDF_COLORS.accent, gapAfter: 4 },
+      ...bucket.items.map((item, index) => ({
+        text: `${index + 1}. ${item}`,
+        fontSize: 11,
+        color: PDF_COLORS.body,
+        lineHeightFactor: 1.72,
+        gapAfter: index === bucket.items.length - 1 ? 0 : 8
+      }))
+    ]);
+  });
 
-  link.href = url;
-  link.download = filename;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1000);
-}
-
-async function exportDebateReportPdf(report: DebateReport) {
-  const wrapper = createPdfCaptureRoot(report);
-  document.body.appendChild(wrapper);
-
-  try {
-    if ('fonts' in document) {
-      await document.fonts.ready;
-    }
-
-    await waitForNextPaint();
-
-    const blocks = [...wrapper.querySelectorAll<HTMLElement>('[data-pdf-block]')];
-
-    if (blocks.length === 0) {
-      throw new Error('报告内容为空，无法导出 PDF');
-    }
-
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'pt',
-      format: 'a4',
-      compress: true
-    });
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 24;
-    const contentWidth = pageWidth - margin * 2;
-    const contentHeight = pageHeight - margin * 2;
-    let cursorY = margin;
-
-    for (let index = 0; index < blocks.length; index += 1) {
-      const block = blocks[index];
-      const canvas = await html2canvas(block, {
-        backgroundColor: '#eef3f8',
-        scale: Math.min(window.devicePixelRatio || 1, 2),
-        useCORS: true,
-        logging: false,
-        width: block.scrollWidth,
-        height: block.scrollHeight,
-        windowWidth: block.scrollWidth,
-        windowHeight: block.scrollHeight
-      });
-
-      let renderWidth = contentWidth;
-      let renderHeight = (canvas.height * renderWidth) / canvas.width;
-
-      if (renderHeight > contentHeight) {
-        const shrinkRatio = contentHeight / renderHeight;
-        renderHeight = contentHeight;
-        renderWidth *= shrinkRatio;
-      }
-
-      if (index > 0 && cursorY + renderHeight > pageHeight - margin) {
-        pdf.addPage();
-        cursorY = margin;
-      }
-
-      const imageData = canvas.toDataURL('image/png');
-      const offsetX = (pageWidth - renderWidth) / 2;
-
-      pdf.addImage(imageData, 'PNG', offsetX, cursorY, renderWidth, renderHeight, undefined, 'FAST');
-      cursorY += renderHeight + 12;
-    }
-
-    triggerPdfDownload(pdf.output('blob'), `${report.pdf.filename}.pdf`);
-  } finally {
-    document.body.removeChild(wrapper);
-  }
+  await pdf.save(`${report.pdf.filename}.pdf`, { returnPromise: true });
 }
 
 function buildDebateReport(input: DebateReportRequest, reportId: string): DebateReport {
@@ -1373,6 +1995,7 @@ function buildDebateReport(input: DebateReportRequest, reportId: string): Debate
   const agentMessages = messages.filter((message) => message.role === 'agent');
   const clashThemes = analyzeClashThemes(messages, userSide);
   const timeline = buildTimeline(messages, userSide, clashThemes);
+  const processMoments = buildProcessMoments(messages, userSide, clashThemes);
 
   const scoreDimensions: ReportScoreDimension[] = SCORE_DIMENSIONS.map((dimension) => {
     const userScore = scoreDimensionForMessages(userMessages, dimension.keywords);
@@ -1394,7 +2017,7 @@ function buildDebateReport(input: DebateReportRequest, reportId: string): Debate
   const strategyCombos = buildStrategyCombos(messages);
   const evidenceSnippets = pickEvidence(messages, userSide, clashThemes, strategies);
   const clashPoints = buildClashPoints(clashThemes, evidenceSnippets);
-  const turningPoints = buildTurningPoints(timeline, evidenceSnippets, clashPoints);
+  const turningPoints = buildTurningPoints(processMoments, evidenceSnippets, clashPoints, userSide);
   const userTotal = scoreDimensions.reduce((sum, dimension) => sum + dimension.userScore, 0);
   const agentTotal = scoreDimensions.reduce((sum, dimension) => sum + dimension.agentScore, 0);
 
@@ -1404,7 +2027,7 @@ function buildDebateReport(input: DebateReportRequest, reportId: string): Debate
     topic,
     userSide,
     generatedAt,
-    summary: buildSummary(topic, userSide, userTotal, agentTotal, strategies, timeline, clashPoints),
+    summary: buildSummary(topic, userSide, userTotal, agentTotal, strategies, processMoments, clashPoints, turningPoints),
     scoreDimensions,
     timeline,
     clashPoints,
@@ -1412,6 +2035,7 @@ function buildDebateReport(input: DebateReportRequest, reportId: string): Debate
     strategyCombos,
     evidenceSnippets,
     turningPoints,
+    processMoments,
     recommendations: buildRecommendations(userSide, scoreDimensions, strategies, clashPoints),
     pdf: {
       filename: `${topic || 'debate-report'}`.replace(/[\\/:*?"<>|]/g, '-'),

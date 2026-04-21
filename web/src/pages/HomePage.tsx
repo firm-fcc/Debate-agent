@@ -1,64 +1,115 @@
-import { ModeCard } from '../components/ModeCard';
+import { Link } from 'react-router-dom';
+
 import { ModelConfigPanel } from '../components/ModelConfigPanel';
 import { useAppContext } from '../context/AppContext';
 import styles from './HomePage.module.css';
+
+const SYSTEM_HIGHLIGHTS = ['完整三阶段模拟', '实时攻防推进', '赛后自动复盘'];
+
+const SYSTEM_FEATURES = [
+  {
+    step: '01',
+    title: '沉浸式训练流程',
+    description: '从开篇陈词到自由辩论，再到总结陈词，整场训练按真实辩论节奏推进。'
+  },
+  {
+    step: '02',
+    title: '即时观察攻防变化',
+    description: '你可以边训练边感受节奏转换、回应质量和核心争点是否被自己稳稳拿住。'
+  },
+  {
+    step: '03',
+    title: '训练后直接查看报告',
+    description: '系统会在结束后整理重点交锋、关键转折和提升建议，方便你马上复盘。'
+  }
+];
+
+const TRAINING_STEPS = [
+  {
+    step: '01',
+    title: '填写模型信息',
+    description: '先完成模型名称、接口地址和访问密钥配置。'
+  },
+  {
+    step: '02',
+    title: '进入全真模拟',
+    description: '设定辩题与持方后开始训练，系统会按阶段推进整场对练。'
+  },
+  {
+    step: '03',
+    title: '查看赛后复盘',
+    description: '训练结束后直接查看分析报告，并按需导出 PDF 继续复盘。'
+  }
+];
 
 export function HomePage() {
   const { dispatch } = useAppContext();
 
   return (
-    <div className="page">
-      <section className={`panel panelStrong ${styles.hero}`}>
-        <div className={styles.heroCopy}>
-          <p className="eyebrow">Debate Agent Prototype</p>
-          <h1 className="page-title">把辩论训练做成一套可切换的策略工作台</h1>
-        </div>
-
-        <div className={styles.heroStats}>
-          <div className={styles.statCard}>
-            <span>Mode A</span>
-            <strong>全真模拟</strong>
-            <p>按辩论阶段切换节奏，用文本和语音与模拟辩手交锋</p>
+    <div className={`page ${styles.pageShell}`}>
+      <section className={styles.layout}>
+        <section className={`panel panelStrong ${styles.systemPanel}`}>
+          <div className={styles.systemHeader}>
+            <h1 className={styles.systemTitle}>Your Private Debate Coach：专属于你的竞技辩论教练</h1>
           </div>
-          <div className={styles.statCard}>
-            <span>After Match</span>
-            <strong>赛后分析报告</strong>
-            <p>整场模拟结束后自动生成分析报告，并支持同页查看与 PDF 下载</p>
+
+          <div className={styles.highlightRow}>
+            {SYSTEM_HIGHLIGHTS.map((item) => (
+              <span key={item} className={styles.highlightPill}>
+                {item}
+              </span>
+            ))}
           </div>
-        </div>
-      </section>
 
-      <section className={styles.grid}>
-        <div className={styles.modeGrid}>
-          <ModeCard
-            accent="orange"
-            eyebrow="Simulation"
-            title="全真模拟模式"
-            description="模拟真实赛场中的阶段切换和即时回应，辩论结束后会自动生成赛后分析报告"
-            features={['阶段高亮切换', '语音/文字双输入', '赛后报告自动生成与 PDF 下载']}
-            to="/simulation"
-            actionText="进入模拟"
-            onSelect={() => {
-              dispatch({ type: 'setMode', payload: 'simulation' });
-            }}
-          />
-        </div>
+          <div className={styles.contentGrid}>
+            <article className={styles.infoCard}>
+              <span className={styles.cardEyebrow}>系统介绍</span>
+              <div className={styles.stepList}>
+                {SYSTEM_FEATURES.map((feature) => (
+                  <article key={feature.title} className={styles.stepItem}>
+                    <span className={styles.stepIndex}>{feature.step}</span>
+                    <div className={styles.stepBody}>
+                      <strong>{feature.title}</strong>
+                      <p>{feature.description}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </article>
 
-        <ModelConfigPanel />
-      </section>
+            <article className={styles.infoCard}>
+              <span className={styles.cardEyebrow}>训练流程</span>
+              <div className={styles.stepList}>
+                {TRAINING_STEPS.map((item) => (
+                  <article key={item.step} className={styles.stepItem}>
+                    <span className={styles.stepIndex}>{item.step}</span>
+                    <div className={styles.stepBody}>
+                      <strong>{item.title}</strong>
+                      <p>{item.description}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </article>
+          </div>
 
-      <section className={`panel ${styles.notice}`}>
-        <div>
-          <h2 className="section-title">当前原型说明</h2>
-          <p className="section-copy">
-            后端接口暂未接入，数字人展示与赛后分析结果均由前端 mock 服务返回，相关接入点已集中标注在服务层，后续可替换为真实 API
-          </p>
-        </div>
-        <div className={styles.noticeTags}>
-          <span className="tag">TODO(api): 大模型对话</span>
-          <span className="tag">TODO(api): 数字人 / TTS</span>
-          <span className="tag">TODO(api): 报告生成与 PDF</span>
-        </div>
+          <div className={styles.configSection}>
+            <ModelConfigPanel embedded inlineFields />
+          </div>
+
+          <div className={styles.actionRow}>
+            <Link
+              className="buttonPrimary"
+              to="/simulation"
+              onClick={() => {
+                dispatch({ type: 'setMode', payload: 'simulation' });
+              }}
+            >
+              进入全真模拟
+            </Link>
+            <span className={styles.actionHint}>完成上方模型配置后，就可以开始一场完整训练了！</span>
+          </div>
+        </section>
       </section>
     </div>
   );

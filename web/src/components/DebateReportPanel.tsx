@@ -1,60 +1,97 @@
-import { DebateReport, DebateSide, ReportEvidenceSnippet } from '../types';
-import { createMomentumChartModel, createRadarChartModel } from '../utils/reportCharts';
+import { DebateReport, DebateReportStatus, DebateSide } from '../types';
+import {
+  createMomentumChartModel,
+  createMomentumTurningPointMarkers,
+  createRadarChartModel
+} from '../utils/reportCharts';
+import {
+  buildReportCoachingBuckets,
+  buildReportCoreClaims,
+  buildReportHighlightEvidence,
+  buildReportPhaseSummaries,
+  buildReportStyleProfiles,
+  buildReportTurningPointHighlights,
+  formatReportGeneratedAt,
+  reportPhaseLabel,
+  reportSideLabel,
+  reportSideOutcome
+} from '../utils/reportSections';
 import styles from './DebateReportPanel.module.css';
 
 interface DebateReportPanelProps {
-  report: DebateReport;
+  report: DebateReport | null;
+  status: DebateReportStatus;
+  topic?: string;
+  userSide?: DebateSide;
+  errorMessage?: string;
   isDownloading: boolean;
   onClose: () => void;
   onDownload: () => void | Promise<void>;
 }
 
-const SIDE_LABELS: Record<DebateSide, string> = {
-  proposition: '正方',
-  opposition: '反方'
-};
-
-const PHASE_LABELS = {
-  opening: '开篇陈词',
-  freeDebate: '自由辩论',
-  closing: '总结陈词'
-} as const;
-
-function formatGeneratedAt(value: string) {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(date);
-}
-
-function sideOutcome(side: DebateSide | 'balanced') {
-  return side === 'balanced' ? '双方拉锯' : `${SIDE_LABELS[side]}占优`;
-}
-
-function getHeatStyle(score: number) {
-  const warmAlpha = Math.min(0.14 + score / 135, 0.9);
-  const coolAlpha = Math.min(0.06 + score / 260, 0.42);
-
-  return {
-    background: `linear-gradient(180deg, rgba(255, 143, 96, ${warmAlpha}), rgba(91, 163, 255, ${coolAlpha}))`
-  };
-}
-
 export function DebateReportPanel({
   report,
+  status,
+  topic,
+  userSide,
+  errorMessage,
   isDownloading,
   onClose,
   onDownload
 }: DebateReportPanelProps) {
-  const evidenceById = new Map(report.evidenceSnippets.map((item) => [item.id, item]));
+  const reportTopic = report?.topic ?? topic ?? '赛后分析报告';
+  const reportUserSide = report?.userSide ?? userSide;
+  const downloadDisabled = status !== 'ready' || !report || isDownloading;
+  const downloadLabel =
+    status === 'generating'
+      ? '生成中'
+      : status === 'failed'
+        ? '暂不可下载'
+        : isDownloading
+          ? '正在导出PDF报告'
+          : '导出PDF报告';
+
+  if (!report || status !== 'ready') {
+    return (
+      <div className={styles.overlay}>
+        <section className={styles.panel}>
+          <header className={styles.hero}>
+            <div>
+              <div className={styles.heroMeta}>
+                <span className={styles.heroTag}>赛后分析</span>
+                {reportUserSide && <span className={styles.heroTag}>用户持方 {reportSideLabel(reportUserSide)}</span>}
+              </div>
+              <h2 className={styles.title}>{reportTopic}</h2>
+            </div>
+
+            <div className={styles.heroActions}>
+              <button className="buttonGhost" type="button" onClick={onClose}>
+                关闭报告
+              </button>
+              <button className="buttonPrimary" type="button" disabled={downloadDisabled} onClick={onDownload}>
+                {downloadLabel}
+              </button>
+            </div>
+          </header>
+
+          <section className={styles.block}>
+            <div className={styles.pendingState}>
+              <span className={styles.sectionEyebrow}>{status === 'failed' ? '生成失败' : '报告生成中'}</span>
+              <strong className={styles.pendingTitle}>
+                {status === 'failed' ? '这场辩论的分析报告未能成功生成' : '正在整理这场辩论的关键交锋与复盘建议'}
+              </strong>
+              <p className={styles.pendingCopy}>
+                {status === 'failed'
+                  ? errorMessage || '请稍后重新开始一场模拟再试。'
+                  : '报告内容生成完成后会直接在当前弹窗中展示，下载按钮会在可导出时自动恢复。'}
+              </p>
+            </div>
+          </section>
+        </section>
+      </div>
+    );
+  }
+
   const maxStrategyCount = report.strategies.reduce(
     (maxCount, strategy) => Math.max(maxCount, strategy.userCount, strategy.agentCount),
     1
@@ -63,9 +100,16 @@ export function DebateReportPanel({
     (maxCount, combo) => Math.max(maxCount, combo.totalCount),
     1
   );
-  const primaryTurningPoint = report.turningPoints[0];
+  const primaryClash = report.clashPoints[0];
   const radarChart = createRadarChartModel(report.scoreDimensions);
-  const momentumChart = createMomentumChartModel(report.timeline);
+  const momentumChart = createMomentumChartModel(report.processMoments);
+  const coreClaims = buildReportCoreClaims(report);
+  const styleProfiles = buildReportStyleProfiles(report);
+  const turningPointHighlights = buildReportTurningPointHighlights(report);
+  const phaseSummaries = buildReportPhaseSummaries(report);
+  const turningPointMarkers = createMomentumTurningPointMarkers(momentumChart, turningPointHighlights);
+  const highlightEvidence = buildReportHighlightEvidence(report);
+  const coachingBuckets = buildReportCoachingBuckets(report);
   const userStrongestDimension = [...report.scoreDimensions].sort(
     (left, right) => right.userScore - left.userScore
   )[0];
@@ -76,13 +120,6 @@ export function DebateReportPanel({
     (left, right) =>
       Math.abs(left.userScore - left.agentScore) - Math.abs(right.userScore - right.agentScore)
   )[0];
-  const hottestSegment = [...report.timeline].sort((left, right) => right.clashHeat - left.clashHeat)[0];
-  const widestGapSegment = [...report.timeline].sort(
-    (left, right) =>
-      Math.abs(right.userMomentum - right.agentMomentum) -
-      Math.abs(left.userMomentum - left.agentMomentum)
-  )[0];
-
   return (
     <div className={styles.overlay}>
       <section className={styles.panel}>
@@ -90,19 +127,18 @@ export function DebateReportPanel({
           <div>
             <div className={styles.heroMeta}>
               <span className={styles.heroTag}>赛后分析</span>
-              <span className={styles.heroTag}>用户持方 {SIDE_LABELS[report.userSide]}</span>
-              <span className={styles.heroTag}>{formatGeneratedAt(report.generatedAt)}</span>
+              <span className={styles.heroTag}>用户持方 {reportSideLabel(report.userSide)}</span>
+              <span className={styles.heroTag}>{formatReportGeneratedAt(report.generatedAt)}</span>
             </div>
             <h2 className={styles.title}>{report.topic}</h2>
-            <p className={styles.summary}>{report.summary.overallJudgement}</p>
           </div>
 
           <div className={styles.heroActions}>
             <button className="buttonGhost" type="button" onClick={onClose}>
               关闭报告
             </button>
-            <button className="buttonPrimary" type="button" disabled={isDownloading} onClick={onDownload}>
-              {isDownloading ? '正在导出PDF报告' : '导出PDF报告'}
+            <button className="buttonPrimary" type="button" disabled={downloadDisabled} onClick={onDownload}>
+              {downloadLabel}
             </button>
           </div>
         </header>
@@ -110,221 +146,193 @@ export function DebateReportPanel({
         <section className={styles.summaryGrid}>
           <article className={styles.summaryCard}>
             <span className={styles.sectionEyebrow}>整体概览</span>
-            <strong>{sideOutcome(report.summary.favoredSide)}</strong>
+            <strong>{reportSideOutcome(report.summary.favoredSide)}</strong>
             <p>{report.summary.styleNarrative}</p>
           </article>
 
           <article className={styles.summaryCard}>
             <span className={styles.sectionEyebrow}>交锋焦点</span>
-            <strong>最关键的 3 个交锋点</strong>
-            <div className={styles.focusPills}>
-              {report.summary.topClashLabels.map((label) => (
-                <span key={label} className={styles.focusPill}>
-                  {label}
-                </span>
-              ))}
+            <strong>{primaryClash?.title.replace('之争', '') ?? '待补充'}</strong>
+            <p>{primaryClash?.summary ?? '这里展示整场辩论过程中交锋最集中的核心 clash point。'}</p>
+          </article>
+
+          <article className={styles.summaryCard}>
+            <span className={styles.sectionEyebrow}>核心主张</span>
+            <strong>{`围绕“${coreClaims.focusLabel}”的双方主张`}</strong>
+            <div className={styles.claimStack}>
+              <article className={styles.claimCard}>
+                <small>你方核心主张</small>
+                <p>{coreClaims.userClaim}</p>
+              </article>
+              <article className={styles.claimCard}>
+                <small>数字人核心主张</small>
+                <p>{coreClaims.agentClaim}</p>
+              </article>
             </div>
           </article>
 
           <article className={styles.summaryCard}>
-            <span className={styles.sectionEyebrow}>关键转折</span>
-            <strong>{primaryTurningPoint?.title ?? '关键转折待补充'}</strong>
-            <p>{report.summary.decisiveShift}</p>
-          </article>
-
-          <article className={styles.summaryCard}>
             <span className={styles.sectionEyebrow}>风格画像</span>
-            <strong>这场辩论的策略画像</strong>
-            <div className={styles.focusPills}>
-              {report.summary.styleTags.map((tag) => (
-                <span key={tag} className={styles.focusPill}>
-                  {tag}
-                </span>
+            <strong>双方风格分区</strong>
+            <div className={styles.profileSplit}>
+              {styleProfiles.map((profile) => (
+                <article key={profile.title} className={styles.profileCard}>
+                  <small>{profile.title}</small>
+                  <div className={styles.focusPills}>
+                    {profile.labels.map((label) => (
+                      <span key={`${profile.title}-${label}`} className={styles.focusPill}>
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                </article>
               ))}
             </div>
           </article>
         </section>
 
-        <div className={styles.layout}>
-          <div className={styles.column}>
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>能力对比</span>
-                  <h3>六维能力雷达与分项解读</h3>
-                </div>
+        <div className={styles.sectionStack}>
+          <section className={styles.block}>
+            <div className={styles.blockHead}>
+              <div>
+                <span className={styles.sectionEyebrow}>能力对比</span>
+                <h3>六维能力雷达与分项解读</h3>
               </div>
+            </div>
 
-              <div className={styles.chartGrid}>
-                <article className={styles.chartCard}>
-                  <div className={styles.chartHead}>
-                    <div>
-                      <strong>六维能力雷达图</strong>
-                      <span>越接近外圈，说明该维度表现越稳定</span>
-                    </div>
-                  </div>
-
-                  <svg
-                    className={styles.radarSvg}
-                    viewBox={`0 0 ${radarChart.width} ${radarChart.height}`}
-                    role="img"
-                    aria-label="六维能力雷达图"
-                  >
-                    {radarChart.rings.map((ring) => (
-                      <polygon key={ring.level} points={ring.points} className={styles.radarRing} />
-                    ))}
-
-                    {radarChart.axes.map((axis) => (
-                      <line
-                        key={`axis-${axis.label}`}
-                        x1={radarChart.centerX}
-                        y1={radarChart.centerY}
-                        x2={axis.x}
-                        y2={axis.y}
-                        className={styles.radarAxis}
-                      />
-                    ))}
-
-                    <polygon points={radarChart.agentPolygon} className={styles.radarAgentArea} />
-                    <polygon points={radarChart.userPolygon} className={styles.radarUserArea} />
-
-                    {radarChart.agentPoints.map((point, index) => (
-                      <circle
-                        key={`agent-point-${report.scoreDimensions[index]?.id ?? index}`}
-                        cx={point.x}
-                        cy={point.y}
-                        r="4.5"
-                        className={styles.radarAgentDot}
-                      />
-                    ))}
-
-                    {radarChart.userPoints.map((point, index) => (
-                      <circle
-                        key={`user-point-${report.scoreDimensions[index]?.id ?? index}`}
-                        cx={point.x}
-                        cy={point.y}
-                        r="4.5"
-                        className={styles.radarUserDot}
-                      />
-                    ))}
-
-                    {radarChart.axes.map((axis) => (
-                      <text
-                        key={`label-${axis.label}`}
-                        x={axis.labelX}
-                        y={axis.labelY}
-                        className={styles.radarAxisLabel}
-                        textAnchor={axis.textAnchor}
-                      >
-                        {axis.label}
-                      </text>
-                    ))}
-                  </svg>
-
-                  <div className={styles.chartLegend}>
-                    <span className={styles.legendItem}>
-                      <i className={`${styles.legendDot} ${styles.legendDotUser}`} aria-hidden="true" />
-                      你方轮廓
-                    </span>
-                    <span className={styles.legendItem}>
-                      <i className={`${styles.legendDot} ${styles.legendDotAgent}`} aria-hidden="true" />
-                      数字人轮廓
-                    </span>
-                  </div>
-                </article>
-
-                <article className={styles.chartCard}>
-                  <div className={styles.chartHead}>
-                    <div>
-                      <strong>读图重点</strong>
-                      <span>先看最强点，再看最需要补练的位置</span>
-                    </div>
-                  </div>
-
-                  <div className={styles.chartNotesStack}>
-                    <article className={styles.noteCard}>
-                      <span>你方最强维度</span>
-                      <strong className={styles.noteValue}>{userStrongestDimension?.label ?? '待补充'}</strong>
-                      <p>{userStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}</p>
-                    </article>
-
-                    <article className={styles.noteCard}>
-                      <span>数字人最强维度</span>
-                      <strong className={styles.noteValue}>{agentStrongestDimension?.label ?? '待补充'}</strong>
-                      <p>{agentStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}</p>
-                    </article>
-
-                    <article className={styles.noteCard}>
-                      <span>最胶着维度</span>
-                      <strong className={styles.noteValue}>{closestDimension?.label ?? '待补充'}</strong>
-                      <p>
-                        {closestDimension
-                          ? `你方 ${closestDimension.userScore} 分，数字人 ${closestDimension.agentScore} 分，说明这一维度最接近真实拉锯。`
-                          : '当前样本还不足以形成稳定判断。'}
-                      </p>
-                    </article>
-                  </div>
-                </article>
-              </div>
-
-              <div className={styles.dimensionList}>
-                {report.scoreDimensions.map((dimension) => (
-                  <article key={dimension.id} className={styles.dimensionRow}>
-                    <div className={styles.dimensionHead}>
-                      <strong>{dimension.label}</strong>
-                      <span>{dimension.insight}</span>
-                    </div>
-
-                    <div className={styles.dimensionBars}>
-                      <div className={styles.dimensionMetric}>
-                        <span>
-                          <strong>你方</strong>
-                          <span>{dimension.userScore}</span>
-                        </span>
-                        <div className={styles.dimensionTrack}>
-                          <span
-                            className={styles.dimensionUserFill}
-                            style={{ width: `${dimension.userScore}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.dimensionMetric}>
-                        <span>
-                          <strong>数字人</strong>
-                          <span>{dimension.agentScore}</span>
-                        </span>
-                        <div className={styles.dimensionTrack}>
-                          <span
-                            className={styles.dimensionAgentFill}
-                            style={{ width: `${dimension.agentScore}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>过程演化</span>
-                  <h3>阶段节奏曲线与热度矩阵</h3>
-                </div>
-              </div>
-
+            <div className={styles.chartGrid}>
               <article className={styles.chartCard}>
                 <div className={styles.chartHead}>
                   <div>
-                    <strong>阶段节奏曲线</strong>
-                    <span>柱体表示交锋热度，折线表示双方在该阶段的控场力度</span>
+                    <strong>六维能力雷达图</strong>
+                    <span>越接近外圈，说明该维度表现越稳定</span>
                   </div>
                 </div>
 
                 <svg
+                  className={styles.radarSvg}
+                  viewBox={`0 0 ${radarChart.width} ${radarChart.height}`}
+                  role="img"
+                  aria-label="六维能力雷达图"
+                >
+                  {radarChart.rings.map((ring) => (
+                    <polygon key={ring.level} points={ring.points} className={styles.radarRing} />
+                  ))}
+
+                  {radarChart.axes.map((axis) => (
+                    <line
+                      key={`axis-${axis.label}`}
+                      x1={radarChart.centerX}
+                      y1={radarChart.centerY}
+                      x2={axis.x}
+                      y2={axis.y}
+                      className={styles.radarAxis}
+                    />
+                  ))}
+
+                  <polygon points={radarChart.agentPolygon} className={styles.radarAgentArea} />
+                  <polygon points={radarChart.userPolygon} className={styles.radarUserArea} />
+
+                  {radarChart.agentPoints.map((point, index) => (
+                    <circle
+                      key={`agent-point-${report.scoreDimensions[index]?.id ?? index}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r="4.5"
+                      className={styles.radarAgentDot}
+                    />
+                  ))}
+
+                  {radarChart.userPoints.map((point, index) => (
+                    <circle
+                      key={`user-point-${report.scoreDimensions[index]?.id ?? index}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r="4.5"
+                      className={styles.radarUserDot}
+                    />
+                  ))}
+
+                  {radarChart.axes.map((axis) => (
+                    <text
+                      key={`label-${axis.label}`}
+                      x={axis.labelX}
+                      y={axis.labelY}
+                      className={styles.radarAxisLabel}
+                      textAnchor={axis.textAnchor}
+                    >
+                      {axis.label}
+                    </text>
+                  ))}
+                </svg>
+
+                <div className={styles.chartLegend}>
+                  <span className={styles.legendItem}>
+                    <i className={`${styles.legendDot} ${styles.legendDotUser}`} aria-hidden="true" />
+                    你方轮廓
+                  </span>
+                  <span className={styles.legendItem}>
+                    <i className={`${styles.legendDot} ${styles.legendDotAgent}`} aria-hidden="true" />
+                    数字人轮廓
+                  </span>
+                </div>
+              </article>
+
+              <article className={styles.chartCard}>
+                <div className={styles.chartHead}>
+                  <div>
+                    <strong>读图重点</strong>
+                    <span>先看最强点，再看最需要补练的位置</span>
+                  </div>
+                </div>
+
+                <div className={styles.chartNotesStack}>
+                  <article className={styles.noteCard}>
+                    <span>你方最强维度</span>
+                    <strong className={styles.noteValue}>{userStrongestDimension?.label ?? '待补充'}</strong>
+                    <p>{userStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}</p>
+                  </article>
+
+                  <article className={styles.noteCard}>
+                    <span>数字人最强维度</span>
+                    <strong className={styles.noteValue}>{agentStrongestDimension?.label ?? '待补充'}</strong>
+                    <p>{agentStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}</p>
+                  </article>
+
+                  <article className={styles.noteCard}>
+                    <span>最胶着维度</span>
+                    <strong className={styles.noteValue}>{closestDimension?.label ?? '待补充'}</strong>
+                    <p>
+                      {closestDimension
+                        ? `你方 ${closestDimension.userScore} 分，数字人 ${closestDimension.agentScore} 分，说明这一维度最接近真实拉锯。`
+                        : '当前样本还不足以形成稳定判断。'}
+                    </p>
+                  </article>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section className={styles.block}>
+            <div className={styles.blockHead}>
+              <div>
+                <span className={styles.sectionEyebrow}>辩论进程</span>
+                <h3>阶段节奏曲线与三阶段总结</h3>
+              </div>
+            </div>
+
+            <article className={styles.chartCard}>
+              <div className={styles.chartHead}>
+                <div>
+                  <strong>阶段节奏曲线</strong>
+                  <span>柱体表示交锋热度，折线表示双方在开篇、自由辩各轮和总结阶段的控场力度，图中已标出转折点X</span>
+                </div>
+              </div>
+
+              <div className={styles.chartScroll}>
+                <svg
                   className={styles.trendSvg}
+                  style={{ width: `${momentumChart.width}px`, minWidth: '100%' }}
                   viewBox={`0 0 ${momentumChart.width} ${momentumChart.height}`}
                   role="img"
                   aria-label="阶段节奏曲线图"
@@ -349,6 +357,17 @@ export function DebateReportPanel({
                     </g>
                   ))}
 
+
+                  {turningPointMarkers.map((marker) => (
+                    <line
+                      key={`turning-guide-${marker.id}`}
+                      x1={marker.x}
+                      y1={momentumChart.chartTop}
+                      x2={marker.x}
+                      y2={momentumChart.chartBottom}
+                      className={styles.trendTurningGuide}
+                    />
+                  ))}
                   {momentumChart.points.map((point) => (
                     <g key={`bar-${point.label}`}>
                       <rect
@@ -373,312 +392,217 @@ export function DebateReportPanel({
                   <path d={momentumChart.agentPath} className={styles.trendAgentPath} />
                   <path d={momentumChart.userPath} className={styles.trendUserPath} />
 
+                  {turningPointMarkers.map((marker) => (
+                    <g key={`turning-marker-${marker.id}`}>
+                      <line
+                        x1={marker.x}
+                        y1={marker.guideY1}
+                        x2={marker.x}
+                        y2={marker.guideY2}
+                        className={styles.trendTurningStem}
+                      />
+                      <rect
+                        x={marker.labelX}
+                        y={marker.labelY}
+                        width={marker.labelWidth}
+                        height={marker.labelHeight}
+                        rx={marker.labelHeight / 2}
+                        className={styles.trendTurningBadge}
+                      />
+                      <text
+                        x={marker.labelX + marker.labelWidth / 2}
+                        y={marker.labelY + 17}
+                        className={styles.trendTurningBadgeLabel}
+                        textAnchor="middle"
+                      >
+                        {marker.markerLabel}
+                      </text>
+                      <circle cx={marker.x} cy={marker.y} r="7" className={styles.trendTurningDotOuter} />
+                      <circle cx={marker.x} cy={marker.y} r="3.2" className={styles.trendTurningDotInner} />
+                    </g>
+                  ))}
+
                   {momentumChart.points.map((point) => (
                     <g key={`dots-${point.label}`}>
                       <circle cx={point.x} cy={point.userY} r="5" className={styles.trendUserDot} />
                       <circle cx={point.x} cy={point.agentY} r="5" className={styles.trendAgentDot} />
-                      <text x={point.x} y={momentumChart.height - 16} className={styles.trendPhaseLabel} textAnchor="middle">
+                      <text
+                        x={point.x}
+                        y={momentumChart.height - 16}
+                        className={styles.trendPhaseLabel}
+                        textAnchor="middle"
+                      >
                         {point.label}
                       </text>
                     </g>
                   ))}
                 </svg>
+              </div>
 
-                <div className={styles.chartLegend}>
-                  <span className={styles.legendItem}>
-                    <i className={`${styles.legendDot} ${styles.legendDotHeat}`} aria-hidden="true" />
-                    交锋热度
-                  </span>
-                  <span className={styles.legendItem}>
-                    <i className={`${styles.legendDot} ${styles.legendDotUser}`} aria-hidden="true" />
-                    你方节奏
-                  </span>
-                  <span className={styles.legendItem}>
-                    <i className={`${styles.legendDot} ${styles.legendDotAgent}`} aria-hidden="true" />
-                    数字人节奏
-                  </span>
-                </div>
+              <div className={styles.chartLegend}>
+                <span className={styles.legendItem}>
+                  <i className={`${styles.legendDot} ${styles.legendDotHeat}`} aria-hidden="true" />
+                  交锋热度
+                </span>
+                <span className={styles.legendItem}>
+                  <i className={`${styles.legendDot} ${styles.legendDotUser}`} aria-hidden="true" />
+                  你方节奏
+                </span>
+                <span className={styles.legendItem}>
+                  <i className={`${styles.legendDot} ${styles.legendDotAgent}`} aria-hidden="true" />
+                  数字人节奏
+                </span>
+              </div>
+            </article>
+
+            {phaseSummaries.length > 0 ? (
+              <div className={styles.turningPointGrid}>
+                {phaseSummaries.map((summary) => (
+                  <article key={summary.id} className={styles.turningPointCard}>
+                    <div className={styles.phaseMeta}>
+                      <span className={styles.turningPointBadge}>{summary.label}</span>
+                      <span className={styles.heroTag}>{reportSideOutcome(summary.favoredSide)}</span>
+                    </div>
+                    <small className={styles.turningPointRange}>{summary.eyebrow}</small>
+                    <strong>{summary.title}</strong>
+                    <div className={styles.turningPointFacts}>
+                      <p>{summary.heatShiftLabel}</p>
+                      <p>{summary.focusShiftLabel}</p>
+                    </div>
+                    <small>{summary.explanation}</small>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <article className={styles.turningPointEmpty}>
+                <strong>当前样本里还没有形成完整阶段总结</strong>
+                <p>补充更多回合内容后，这里会按开篇陈词、自由辩论、总结陈词分别给出阶段复盘。</p>
+              </article>
+            )}
+          </section>
+
+          <section className={styles.block}>
+            <div className={styles.blockHead}>
+              <div>
+                <span className={styles.sectionEyebrow}>关键证据区</span>
+                <h3>关键转折证据</h3>
+              </div>
+            </div>
+
+            <div className={styles.highlightEvidenceGrid}>
+              {highlightEvidence.map((item) => (
+                <article key={item.id} className={styles.evidenceCard}>
+                  <div className={styles.evidenceMeta}>
+                    <span>{item.impactLabel}</span>
+                    <span>
+                      {reportPhaseLabel(item.phase)} · {reportSideLabel(item.side)}
+                    </span>
+                  </div>
+                  <p>{item.excerpt}</p>
+                  <small>{item.explanation}</small>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.block}>
+            <div className={styles.blockHead}>
+              <div>
+                <span className={styles.sectionEyebrow}>策略区</span>
+                <h3>策略对比与组合</h3>
+              </div>
+            </div>
+
+            <div className={styles.strategyList}>
+              {report.strategies.map((strategy) => (
+                <article key={strategy.id} className={styles.strategyRow}>
+                  <div className={styles.strategyHead}>
+                    <span>{strategy.contrast}</span>
+                    <h3>{strategy.label}</h3>
+                  </div>
+
+                  <div className={styles.strategyBars}>
+                    <div className={styles.strategyBarGroup}>
+                      <div className={styles.strategyMeta}>
+                        <strong>你方</strong>
+                        <span>{strategy.userCount}</span>
+                      </div>
+                      <div className={styles.strategyTrack}>
+                        <span
+                          className={styles.strategyUserFill}
+                          style={{ width: `${(strategy.userCount / maxStrategyCount) * 100}%` }}
+                        />
+                      </div>
+                      <p>{strategy.userSummary}</p>
+                    </div>
+
+                    <div className={styles.strategyBarGroup}>
+                      <div className={styles.strategyMeta}>
+                        <strong>数字人</strong>
+                        <span>{strategy.agentCount}</span>
+                      </div>
+                      <div className={styles.strategyTrack}>
+                        <span
+                          className={styles.strategyAgentFill}
+                          style={{ width: `${(strategy.agentCount / maxStrategyCount) * 100}%` }}
+                        />
+                      </div>
+                      <p>{strategy.agentSummary}</p>
+                    </div>
+                  </div>
+
+                  <p>{strategy.combinationHint}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className={styles.comboCloud}>
+              {report.strategyCombos.map((combo) => {
+                const size = 92 + (combo.totalCount / maxComboCount) * 44;
+
+                return (
+                  <article
+                    key={combo.id}
+                    className={styles.comboBubble}
+                    style={{ width: `${size}px`, height: `${size}px` }}
+                  >
+                    <strong>{combo.label}</strong>
+                    <span>{combo.totalCount} 次共现</span>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className={styles.block}>
+            <div className={styles.blockHead}>
+              <div>
+                <span className={styles.sectionEyebrow}>总结与建议区</span>
+                <h3>全场总结与针对性提升建议</h3>
+              </div>
+            </div>
+
+            <div className={styles.coachingLayout}>
+              <article className={styles.coachingSummaryCard}>
+                <span className={styles.sectionEyebrow}>全场总结</span>
+                <strong>{report.summary.overallJudgement}</strong>
+                <p>{report.summary.decisiveShift}</p>
               </article>
 
-              <div className={styles.chartNotes}>
-                <article className={styles.noteCard}>
-                  <span>最热阶段</span>
-                  <strong className={styles.noteValue}>{hottestSegment?.label ?? '待补充'}</strong>
-                  <p>
-                    {hottestSegment
-                      ? `${hottestSegment.clashHeat} 点热度，对应的焦点主要落在 ${hottestSegment.focusLabels.join('、') || '节奏切换'
-                      }。`
-                      : '当前样本还不足以形成稳定判断。'}
-                  </p>
-                </article>
-
-                <article className={styles.noteCard}>
-                  <span>控场差距最大</span>
-                  <strong className={styles.noteValue}>{widestGapSegment?.label ?? '待补充'}</strong>
-                  <p>
-                    {widestGapSegment
-                      ? `${sideOutcome(widestGapSegment.dominantSide)}，说明这一段最能看出谁在主动组织攻防。`
-                      : '当前样本还不足以形成稳定判断。'}
-                  </p>
-                </article>
-
-                <article className={styles.noteCard}>
-                  <span>过程提示</span>
-                  <strong className={styles.noteValue}>先看曲线，再看矩阵</strong>
-                  <p>先用曲线判断节奏变化，再用热度矩阵定位到底是哪一个交锋点把局势推高。</p>
-                </article>
-              </div>
-
-              <div className={styles.phaseCardGrid}>
-                {report.timeline.map((segment) => (
-                  <article key={segment.phase} className={styles.phaseCard}>
-                    <div className={styles.phaseMeta}>
-                      <span className={styles.sectionEyebrow}>{PHASE_LABELS[segment.phase]}</span>
-                      <span className={styles.heroTag}>{sideOutcome(segment.dominantSide)}</span>
-                    </div>
-                    <strong>{segment.clashHeat} 热度</strong>
-                    <p>{segment.keyShift}</p>
-                    <div className={styles.focusPills}>
-                      {(segment.focusLabels.length > 0 ? segment.focusLabels : ['未形成单点爆发']).map(
-                        (label) => (
-                          <span key={`${segment.phase}-${label}`} className={styles.focusPill}>
-                            {label}
-                          </span>
-                        )
-                      )}
-                    </div>
+              <div className={styles.coachingGrid}>
+                {coachingBuckets.map((bucket) => (
+                  <article key={bucket.id} className={styles.coachingCard}>
+                    <span className={styles.sectionEyebrow}>{bucket.title}</span>
+                    <ul className={styles.bucketList}>
+                      {bucket.items.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
                   </article>
                 ))}
               </div>
-
-              <div className={styles.heatTable}>
-                {report.clashPoints.map((clashPoint) => (
-                  <article key={clashPoint.id} className={styles.heatRow}>
-                    <div className={styles.heatLabelCell}>
-                      <strong className={styles.heatLabelTitle}>{clashPoint.title}</strong>
-                      <span>{clashPoint.summary}</span>
-                    </div>
-
-                    <div className={styles.heatMetricGrid}>
-                      {report.timeline.map((segment) => {
-                        const score =
-                          segment.clashMetrics.find((metric) => metric.clashPointId === clashPoint.id)
-                            ?.score ?? 0;
-
-                        return (
-                          <div
-                            key={`${clashPoint.id}-${segment.phase}`}
-                            className={styles.heatMetricCell}
-                            style={score > 0 ? getHeatStyle(score) : undefined}
-                          >
-                            <span className={styles.heatMetricLabel}>{PHASE_LABELS[segment.phase]}</span>
-                            <span className={styles.heatMetricValue}>{score}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>核心交锋</span>
-                  <h3>核心交锋点</h3>
-                </div>
-              </div>
-
-              <div className={styles.clashList}>
-                {report.clashPoints.map((clashPoint, index) => {
-                  const relatedEvidence = clashPoint.evidenceIds
-                    .map((evidenceId) => evidenceById.get(evidenceId))
-                    .filter((item): item is ReportEvidenceSnippet => Boolean(item));
-
-                  return (
-                    <details key={clashPoint.id} className={styles.clashCard} open={index === 0}>
-                      <summary className={styles.clashSummary}>
-                        <div>
-                          <div className={styles.heroMeta}>
-                            <span className={styles.heroTag}>{sideOutcome(clashPoint.favoredSide)}</span>
-                            <span className={styles.heroTag}>热度 {clashPoint.heat}</span>
-                            <span className={styles.heroTag}>
-                              {clashPoint.phases.map((phase) => PHASE_LABELS[phase]).join(' / ')}
-                            </span>
-                          </div>
-                          <h3>{clashPoint.title}</h3>
-                          <p>{clashPoint.summary}</p>
-                        </div>
-                        <span className={styles.expandLabel}>展开细看</span>
-                      </summary>
-
-                      <div className={styles.clashBody}>
-                        <div className={styles.clashColumns}>
-                          <article className={styles.inlineEvidenceCard}>
-                            <small className={styles.inlineEvidenceMeta}>你方立场</small>
-                            <p>{clashPoint.userViewpoint}</p>
-                          </article>
-
-                          <article className={styles.inlineEvidenceCard}>
-                            <small className={styles.inlineEvidenceMeta}>数字人立场</small>
-                            <p>{clashPoint.agentViewpoint}</p>
-                          </article>
-                        </div>
-
-                        {relatedEvidence.length > 0 && (
-                          <div className={styles.inlineEvidenceGrid}>
-                            {relatedEvidence.map((item) => (
-                              <article key={item.id} className={styles.inlineEvidenceCard}>
-                                <small className={styles.inlineEvidenceMeta}>{item.impactLabel}</small>
-                                <p>{item.excerpt}</p>
-                              </article>
-                            ))}
-                          </div>
-                        )}
-
-                        <p className={styles.clashTakeaway}>复盘建议：{clashPoint.takeaway}</p>
-                      </div>
-                    </details>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-
-          <div className={styles.column}>
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>转折复盘</span>
-                  <h3>关键转折点</h3>
-                </div>
-              </div>
-
-              <div className={styles.timelineNotes}>
-                {report.turningPoints.map((turningPoint) => (
-                  <article key={turningPoint.id} className={styles.timelineNote}>
-                    <div className={styles.strategyHead}>
-                      <span>
-                        {PHASE_LABELS[turningPoint.phase]} · {sideOutcome(turningPoint.favoredSide)}
-                      </span>
-                      <h3>{turningPoint.title}</h3>
-                    </div>
-                    <p>{turningPoint.trigger}</p>
-                    <p>{turningPoint.impact}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>策略使用</span>
-                  <h3>策略对比与组合</h3>
-                </div>
-              </div>
-
-              <div className={styles.strategyList}>
-                {report.strategies.map((strategy) => (
-                  <article key={strategy.id} className={styles.strategyRow}>
-                    <div className={styles.strategyHead}>
-                      <span>{strategy.contrast}</span>
-                      <h3>{strategy.label}</h3>
-                    </div>
-
-                    <div className={styles.strategyBars}>
-                      <div className={styles.strategyBarGroup}>
-                        <div className={styles.strategyMeta}>
-                          <strong>你方</strong>
-                          <span>{strategy.userCount}</span>
-                        </div>
-                        <div className={styles.strategyTrack}>
-                          <span
-                            className={styles.strategyUserFill}
-                            style={{ width: `${(strategy.userCount / maxStrategyCount) * 100}%` }}
-                          />
-                        </div>
-                        <p>{strategy.userSummary}</p>
-                      </div>
-
-                      <div className={styles.strategyBarGroup}>
-                        <div className={styles.strategyMeta}>
-                          <strong>数字人</strong>
-                          <span>{strategy.agentCount}</span>
-                        </div>
-                        <div className={styles.strategyTrack}>
-                          <span
-                            className={styles.strategyAgentFill}
-                            style={{ width: `${(strategy.agentCount / maxStrategyCount) * 100}%` }}
-                          />
-                        </div>
-                        <p>{strategy.agentSummary}</p>
-                      </div>
-                    </div>
-
-                    <p>{strategy.combinationHint}</p>
-                  </article>
-                ))}
-              </div>
-
-              <div className={styles.comboCloud}>
-                {report.strategyCombos.map((combo) => {
-                  const size = 92 + (combo.totalCount / maxComboCount) * 44;
-
-                  return (
-                    <article
-                      key={combo.id}
-                      className={styles.comboBubble}
-                      style={{ width: `${size}px`, height: `${size}px` }}
-                    >
-                      <strong>{combo.label}</strong>
-                      <span>{combo.totalCount} 次共现</span>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>关键证据</span>
-                  <h3>关键回合证据</h3>
-                </div>
-              </div>
-
-              <div className={styles.evidenceGrid}>
-                {report.evidenceSnippets.map((item) => (
-                  <article key={item.id} className={styles.evidenceCard}>
-                    <div className={styles.evidenceMeta}>
-                      <span>{item.impactLabel}</span>
-                      <span>
-                        {PHASE_LABELS[item.phase]} · {SIDE_LABELS[item.side]}
-                      </span>
-                    </div>
-                    <p>{item.excerpt}</p>
-                    <small>{item.explanation}</small>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section className={styles.block}>
-              <div className={styles.blockHead}>
-                <div>
-                  <span className={styles.sectionEyebrow}>训练建议</span>
-                  <h3>下一轮训练建议</h3>
-                </div>
-              </div>
-
-              <ol className={styles.recommendationList}>
-                {report.recommendations.map((recommendation) => (
-                  <li key={recommendation}>{recommendation}</li>
-                ))}
-              </ol>
-            </section>
-          </div>
+            </div>
+          </section>
         </div>
       </section>
     </div>

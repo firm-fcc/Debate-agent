@@ -3,6 +3,21 @@ import { NavLink } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import styles from './AppHeader.module.css';
 
+function formatEndpointLabel(baseUrl: string) {
+  if (!baseUrl.trim()) {
+    return '接口地址未填写';
+  }
+
+  try {
+    const parsed = new URL(baseUrl);
+    const suffix = parsed.pathname === '/' ? '' : parsed.pathname;
+
+    return `接口：${parsed.hostname}${suffix}`;
+  } catch {
+    return `接口：${baseUrl}`;
+  }
+}
+
 export function AppHeader() {
   const {
     state: { modelConfig }
@@ -12,10 +27,10 @@ export function AppHeader() {
     <header className={styles.header}>
       <div className={styles.inner}>
         <NavLink className={styles.brand} to="/">
-          <div className={styles.brandMark}>DA</div>
+          <div className={styles.brandMark}>辩</div>
           <div>
-            <div className={styles.brandName}>Debate Agent</div>
-            <div className={styles.brandTagline}>Simulation Console</div>
+            <div className={styles.brandName}>辩论智能体</div>
+            <div className={styles.brandTagline}>模拟训练台</div>
           </div>
         </NavLink>
 
@@ -25,7 +40,7 @@ export function AppHeader() {
             end
             to="/"
           >
-            入口
+            首页
           </NavLink>
           <NavLink
             className={({ isActive }) => `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`}
@@ -37,8 +52,8 @@ export function AppHeader() {
 
         <div className={styles.modelSummary}>
           <span className={styles.modelSummaryLabel}>当前模型</span>
-          <strong>{modelConfig.modelName || '未配置'}</strong>
-          <span>{modelConfig.providerName || 'Provider 未设置'}</span>
+          <strong>{modelConfig.modelName || '未填写模型名称'}</strong>
+          <span className={styles.modelEndpoint}>{formatEndpointLabel(modelConfig.baseUrl)}</span>
         </div>
       </div>
     </header>
