@@ -1130,6 +1130,8 @@ export function SimulationPage() {
   const agentSideText = session
     ? SIDE_LABELS[getOppositeSide(session.setup.userSide)]
     : SIDE_LABELS[getOppositeSide(setupDraft.userSide)];
+  const leftCountdownSide = session ? session.setup.userSide : setupDraft.userSide;
+  const rightCountdownSide = getOppositeSide(leftCountdownSide);
   const freeDebateText = session
     ? `正 ${formatClock(session.freeDebateBank.propositionMs)} · 反 ${formatClock(
       session.freeDebateBank.oppositionMs
@@ -1344,10 +1346,14 @@ export function SimulationPage() {
                   </div>
                   <div className={styles.centerTrack}>
                     <span
-                      className={`${styles.sideBadge} ${session.activeSide === 'proposition' ? styles.sideBadgeActiveProposition : ''
+                      className={`${styles.sideBadge} ${session.activeSide === leftCountdownSide
+                        ? leftCountdownSide === 'proposition'
+                          ? styles.sideBadgeActiveProposition
+                          : styles.sideBadgeActiveOpposition
+                        : ''
                         }`}
                     >
-                      正方
+                      {SIDE_LABELS[leftCountdownSide]}
                     </span>
                     <div className={styles.clockStack}>
                       <span className={styles.phaseLabel}>{PHASE_LABELS[session.phase]}</span>
@@ -1360,10 +1366,14 @@ export function SimulationPage() {
                       </span>
                     </div>
                     <span
-                      className={`${styles.sideBadge} ${session.activeSide === 'opposition' ? styles.sideBadgeActiveOpposition : ''
+                      className={`${styles.sideBadge} ${session.activeSide === rightCountdownSide
+                        ? rightCountdownSide === 'proposition'
+                          ? styles.sideBadgeActiveProposition
+                          : styles.sideBadgeActiveOpposition
+                        : ''
                         }`}
                     >
-                      反方
+                      {SIDE_LABELS[rightCountdownSide]}
                     </span>
                   </div>
                 </div>
