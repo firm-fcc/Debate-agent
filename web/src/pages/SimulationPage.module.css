@@ -197,6 +197,16 @@
 
 .barLeft {
   justify-self: start;
+  align-self: stretch;
+}
+
+.barActionStack {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .barSpacer {
@@ -244,6 +254,14 @@
   justify-items: center;
   gap: 8px;
   justify-self: center;
+}
+
+.prestartCenter {
+  width: min(100%, 640px);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
 }
 
 .sideBadge {
@@ -445,6 +463,11 @@
   justify-content: flex-end;
 }
 
+.statusStack {
+  display: grid;
+  gap: 8px;
+}
+
 .chatStream {
   min-height: 0;
   overflow-y: auto;
@@ -519,6 +542,27 @@
   box-shadow: 0 24px 54px rgba(5, 10, 18, 0.15);
 }
 
+.avatarVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  will-change: opacity;
+  pointer-events: none;
+}
+
+.avatarVideoVisible {
+  opacity: 1;
+}
+
+.avatarVideoHidden {
+  opacity: 0;
+}
+
 .avatarGlow {
   position: absolute;
   width: 320px;
@@ -526,6 +570,9 @@
   border-radius: 50%;
   filter: blur(18px);
   opacity: 0.78;
+  z-index: 2;
+  pointer-events: none;
+  mix-blend-mode: screen;
 }
 
 .avatarGlowIdle {
@@ -551,6 +598,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
+  z-index: 3;
   background:
     radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.12)),
     linear-gradient(180deg, rgba(13, 30, 50, 0.92), rgba(39, 80, 118, 0.98));
@@ -644,6 +692,10 @@
   .barCenter,
   .barSpacer {
     justify-items: center;
+  }
+
+  .barActionStack {
+    align-items: center;
   }
 }
 
