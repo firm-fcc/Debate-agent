@@ -27,7 +27,9 @@ export function AppHeader() {
     <header className={styles.header}>
       <div className={styles.inner}>
         <NavLink className={styles.brand} to="/">
-          <div className={styles.brandMark}>辩</div>
+          <div className={styles.brandMark}>
+            <img className={styles.brandMarkImage} src="/logo.png" alt="" aria-hidden="true" />
+          </div>
           <div>
             <div className={styles.brandName}>辩论智能体</div>
             <div className={styles.brandTagline}>模拟训练台</div>
