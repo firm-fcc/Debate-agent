@@ -9,36 +9,36 @@ const SYSTEM_HIGHLIGHTS = ['完整三阶段模拟', '实时攻防推进', '赛�
 const SYSTEM_FEATURES = [
   {
     step: '01',
-    title: '沉浸式训练流程',
-    description: '从开篇陈词到自由辩论，再到总结陈词，整场训练按真实辩论节奏推进。'
+    title: '沉浸式全流程模拟',
+    description: '聚焦辩论三大核心环节，打造沉浸式全真辩论环境。'
   },
   {
     step: '02',
-    title: '即时观察攻防变化',
-    description: '你可以边训练边感受节奏转换、回应质量和核心争点是否被自己稳稳拿住。'
+    title: '多维辩论能力提升',
+    description: '在训练中感受专业辩论节奏，打造辩手风格，提升辩论思维。'
   },
   {
     step: '03',
-    title: '训练后直接查看报告',
-    description: '系统会在结束后整理重点交锋、关键转折和提升建议，方便你马上复盘。'
+    title: '定制个人战术报告',
+    description: '系统会在训练结束后整理能力建模、核心分歧和提升建议，方便一键获取战术报告。'
   }
 ];
 
 const TRAINING_STEPS = [
   {
     step: '01',
-    title: '填写模型信息',
-    description: '先完成模型名称、接口地址和访问密钥配置。'
+    title: '填写相关信息',
+    description: '完成模型接入信息填写后，只需输入辩题与持方便可进入训练。'
   },
   {
     step: '02',
-    title: '进入全真模拟',
-    description: '设定辩题与持方后开始训练，系统会按阶段推进整场对练。'
+    title: '全真环境模拟',
+    description: '系统严格按照开篇陈词、自由辩论、总结陈词的流程推进，解锁人机交互新体验.'
   },
   {
     step: '03',
-    title: '查看赛后复盘',
-    description: '训练结束后直接查看分析报告，并按需导出 PDF 继续复盘。'
+    title: '查看战术复盘',
+    description: '汇总全局信息一键生成分析报告，并且可以按需导出PDF复盘留档。'
   }
 ];
 
