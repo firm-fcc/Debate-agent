@@ -1,0 +1,47 @@
+{
+  "description": "战术分析模块默认配置。",
+  "focus_side": "con",
+  "model_config_path": "model_config.json",
+  "analysis_modules": {
+    "clashpoint_extract": true,
+    "strategy_identify": true,
+    "sixdim_radar": true,
+    "influence_curve": true,
+    "round_heat_matrix": true,
+    "stage_summary": true,
+    "key_round_review": true,
+    "match_style": true,
+    "final_summary": true
+  },
+  "output_format": {
+    "json_indent": 2,
+    "include_markdown": true,
+    "markdown_language": "zh-cn"
+  },
+  "prompts": {
+    "clashpoint_prompt": "prompts/clashpoint_prompt.txt",
+    "claim_prompt": "prompts/claim_prompt.txt",
+    "strategy_prompt": "prompts/strategy_prompt.txt",
+    "sixdim_radar_prompt": "prompts/sixdim_radar_prompt.txt",
+    "influence_curve_prompt": "prompts/influence_curve_prompt.txt",
+    "round_heat_matrix_prompt": "prompts/round_heat_matrix_prompt.txt",
+    "stage_summary_prompt": "prompts/stage_summary_prompt.txt",
+    "key_round_review_prompt": "prompts/key_round_review_prompt.txt",
+    "match_style_prompt": "prompts/match_style_prompt.txt",
+    "final_summary_prompt": "prompts/final_summary_prompt.txt"
+  },
+  "optional_inputs": {
+    "sixdim_docx": "../六位能力建构.docx",
+    "strategy_cards": "strategy_cards_refined.json"
+  },
+  "caching": {
+    "enable_cache": false,
+    "cache_dir": ".cache",
+    "cache_ttl_hours": 24
+  },
+  "logging": {
+    "level": "INFO",
+    "save_to_file": false,
+    "log_file": "tactical_analysis.log"
+  }
+}

@@ -1,0 +1,65 @@
+﻿请基于以下输入完成叙事结构规划，只输出合法 JSON：
+{{payload_json}}
+
+输出格式（严格遵守，字段可为空但不可缺失）：
+{
+  "status": "success",
+  "summary": "",
+  "closing_narrative_plan": {
+    "closing_thesis": "",
+    "core_interpretive_frame": "",
+    "narrative_spine": "",
+    "primary_clash_to_center": {
+      "clash_id": "",
+      "reason": ""
+    },
+    "secondary_clashes_to_cover": [
+      {
+        "clash_id": "",
+        "reason": ""
+      }
+    ],
+    "opening_hook": "",
+    "battlefield_reframing_sentence": "",
+    "section_plan": [
+      {
+        "section": "opening_frame",
+        "goal": "",
+        "key_points": [],
+        "recommended_length_ratio": 0.15
+      },
+      {
+        "section": "main_clash_resolution",
+        "goal": "",
+        "key_points": [],
+        "recommended_length_ratio": 0.40
+      },
+      {
+        "section": "secondary_comparison",
+        "goal": "",
+        "key_points": [],
+        "recommended_length_ratio": 0.25
+      },
+      {
+        "section": "final_weighing_and_close",
+        "goal": "",
+        "key_points": [],
+        "recommended_length_ratio": 0.20
+      }
+    ],
+    "must_mention_points": [],
+    "must_avoid_points": [],
+    "tone_strategy": "",
+    "target_emphasis": [],
+    "value_elevation": {
+      "question_level_shift": "",
+      "final_significance": ""
+    },
+    "ending_design": {
+      "closing_goal": "",
+      "final_punch_direction": ""
+    }
+  }
+}
+
+注意：section_plan 保持 3~4 段；secondary_clashes_to_cover 最多 2 个。

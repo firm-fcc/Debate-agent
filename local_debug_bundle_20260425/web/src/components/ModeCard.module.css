@@ -1,0 +1,108 @@
+.card {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow: 0 20px 44px rgba(20, 42, 69, 0.14);
+  overflow: hidden;
+  position: relative;
+  backdrop-filter: blur(22px) saturate(150%);
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.44), transparent 58%),
+    radial-gradient(circle at top right, rgba(255, 255, 255, 0.22), transparent 36%);
+  pointer-events: none;
+}
+
+.orange {
+  background:
+    linear-gradient(160deg, rgba(255, 247, 238, 0.9), rgba(255, 236, 222, 0.8)),
+    rgba(255, 255, 255, 0.72);
+}
+
+.navy {
+  background:
+    linear-gradient(160deg, rgba(241, 247, 252, 0.9), rgba(229, 238, 248, 0.8)),
+    rgba(255, 255, 255, 0.72);
+}
+
+.cardHeader {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  color: var(--accent-strong);
+}
+
+.title {
+  margin: 0;
+  font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+
+.description {
+  margin: 0;
+  color: #334b64;
+  line-height: 1.78;
+}
+
+.featureList {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.featureItem {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--navy);
+  border: 1px solid rgba(18, 32, 51, 0.08);
+  backdrop-filter: blur(12px);
+  font-weight: 500;
+}
+
+.action {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: rgba(18, 32, 51, 0.9);
+  color: #fbfdff;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+  box-shadow: 0 14px 24px rgba(18, 32, 51, 0.18);
+}
+
+.action:hover {
+  transform: translateY(-1px);
+}

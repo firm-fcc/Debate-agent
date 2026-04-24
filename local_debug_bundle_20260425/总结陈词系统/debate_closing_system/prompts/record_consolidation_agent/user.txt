@@ -1,0 +1,84 @@
+﻿请基于以下输入完成记录整理，只输出合法 JSON：
+{{payload_json}}
+
+输出格式（严格遵守，字段可为空但不可缺失）：
+{
+  "status": "success",
+  "summary": "",
+  "initial_case_map": {
+    "side_position": "",
+    "definitions_used": [],
+    "judging_standard_used": "",
+    "selected_main_arguments": [],
+    "opening_narrative_line": "",
+    "opening_risks": []
+  },
+  "interaction_case_map": {
+    "major_opponent_claims": [],
+    "major_our_responses": [],
+    "repeated_clashes": [],
+    "high_frequency_disputes": [],
+    "turning_points": [],
+    "agenda_control_status": "",
+    "strategic_patterns": []
+  },
+  "clash_ledger": [
+    {
+      "clash_id": "",
+      "topic": "",
+      "our_position": "",
+      "opponent_position": "",
+      "our_best_attack": "",
+      "opponent_best_attack": "",
+      "current_status": "",
+      "why_it_matters": "",
+      "linked_judging_dimension": "",
+      "closing_value": 0.0,
+      "must_mention": false
+    }
+  ],
+  "burden_tracking": {
+    "our_required_burdens": [],
+    "opponent_required_burdens": [],
+    "our_unnecessary_burdens": [],
+    "opponent_unmet_key_burdens": [],
+    "our_unmet_risks": []
+  },
+  "concession_register": [
+    {
+      "item_id": "",
+      "speaker": "",
+      "type": "",
+      "content": "",
+      "linked_clash_id": "",
+      "closing_usable": true,
+      "usage_note": ""
+    }
+  ],
+  "unanswered_question_register": [
+    {
+      "question_id": "",
+      "raised_by": "",
+      "target": "",
+      "question_text": "",
+      "linked_clash_id": "",
+      "times_repeated": 0,
+      "status": "",
+      "closing_usable": true
+    }
+  ],
+  "debate_record_summary": {
+    "core_judging_standard": "",
+    "our_strongest_surviving_points": [],
+    "opponent_strongest_surviving_points": [],
+    "our_most_effective_attacks": [],
+    "opponent_most_effective_attacks": [],
+    "resolved_for_us": [],
+    "resolved_for_opponent": [],
+    "still_open_but_salient": [],
+    "highest_value_closing_targets": [],
+    "dangerous_points_to_avoid": []
+  }
+}
+
+注意：至少识别 1 个 clash；不得虚构场上信息。

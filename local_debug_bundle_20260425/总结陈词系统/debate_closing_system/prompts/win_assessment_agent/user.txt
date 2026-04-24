@@ -1,0 +1,83 @@
+﻿请基于以下输入完成胜负评估，只输出合法 JSON：
+{{payload_json}}
+
+输出格式（严格遵守，字段可为空但不可缺失）：
+{
+  "status": "success",
+  "summary": "",
+  "win_assessment": {
+    "judging_axis_assessment": [
+      {
+        "axis": "",
+        "importance": 0.0,
+        "our_strength": 0.0,
+        "opponent_strength": 0.0,
+        "current_winner": "",
+        "reason": ""
+      }
+    ],
+    "our_best_winning_points": [
+      {
+        "point_id": "",
+        "statement": "",
+        "why_we_are_ahead": "",
+        "linked_clashes": [],
+        "judge_value": 0.0
+      }
+    ],
+    "opponent_biggest_failures": [
+      {
+        "failure_id": "",
+        "statement": "",
+        "why_it_matters": "",
+        "linked_burdens": [],
+        "closing_usable": true
+      }
+    ],
+    "our_proven_case_summary": [
+      {
+        "point_id": "",
+        "statement": "",
+        "why_established": "",
+        "linked_clashes": [],
+        "importance": 0.0,
+        "closing_priority": 1
+      }
+    ],
+    "our_case_completion_status": {
+      "core_burdens_we_completed": [
+        {
+          "burden": "",
+          "completion_reason": ""
+        }
+      ],
+      "positive_case_strengths": [],
+      "remaining_soft_spots": []
+    },
+    "best_voter_path": "",
+    "dangerous_points_to_avoid": [
+      {
+        "point": "",
+        "reason": ""
+      }
+    ],
+    "closing_priority_order": [
+      {
+        "rank": 1,
+        "item_type": "winning_point",
+        "item_id": "",
+        "instruction": ""
+      }
+    ],
+    "recommended_closing_strategy": {
+      "primary_mode": "burden_comparison",
+      "secondary_mode": "impact_weighing",
+      "suggested_focus_count": 3,
+      "should_center_on_opponent_failure": true,
+      "should_center_on_our_positive_case": true
+    }
+  }
+}
+
+注意：our_best_winning_points 控制在 2~3 个。
+注意：our_proven_case_summary 建议 2~3 个，且必须与场上已出现的 clash 或 burden 对应。

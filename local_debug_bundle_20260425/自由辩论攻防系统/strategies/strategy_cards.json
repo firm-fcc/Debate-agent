@@ -1,0 +1,2371 @@
+﻿[
+  {
+    "strategy_id": "CLARIFY_DISPUTE_POINT",
+    "name": "明确争点",
+    "stage": ["confrontation", "opening"],
+    "function": "clarify",
+    "scheme_type": "dialogue_management",
+    "target_component": ["claim", "dialogue_move"],
+    "goal": "要求对方明确其核心主张，避免多个争议混杂，确保后续交锋围绕可判定的命题展开。",
+    "applicable_when": [
+      "对方发言包含多个模糊主张",
+      "对方没有明确表述支持或反对什么",
+      "争论对象在事实、价值、政策之间来回切换"
+    ],
+    "not_applicable_when": [
+      "对方已经给出了单一且清晰的主张",
+      "当前轮次更适合直接回应具体论证"
+    ],
+    "triggers": [
+      "我们都知道这个问题很复杂",
+      "我的意思不是完全支持，也不是完全反对",
+      "总之这个方向是有问题的"
+    ],
+    "critical_questions": [
+      "你的核心主张到底是什么？",
+      "你要证明的是事实判断、价值判断还是政策主张？",
+      "这场争论中最核心的分歧点是什么？"
+    ],
+    "execution_steps": [
+      "指出对方当前表述中存在多个可能争点",
+      "要求对方用一句话明确核心立场",
+      "将争点压缩成可判断的命题形式",
+      "确认后续讨论围绕该命题展开"
+    ],
+    "language_pattern": [
+      "你这里其实混合了几个不同问题，我们先确认你核心要主张的是{claim}，对吗？",
+      "请你明确一下，你现在要证明的是{fact_or_value_or_policy}。"
+    ],
+    "counter_move_risk": [
+      "对方可能故意继续模糊以保留回旋空间",
+      "对方可能反指你在简化其立场"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "none",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果压缩过度，可能被指控误解对方立场",
+      "若争点本来就清晰，继续追问会浪费轮次"
+    ],
+    "success_signal": [
+      "对方明确给出一句话主张",
+      "双方开始围绕同一命题交锋",
+      "后续不再频繁切换争论对象"
+    ],
+    "tags": ["opening", "clarification", "dispute", "dialogue"]
+  },
+  {
+    "strategy_id": "LIMIT_SCOPE_OF_CLAIM",
+    "name": "限定命题范围",
+    "stage": ["opening", "argumentation"],
+    "function": "frame",
+    "scheme_type": "definition_argument",
+    "target_component": ["claim"],
+    "goal": "迫使对方将过强、过宽或绝对化的结论缩窄到可辩护的范围内，从而降低其论证负担并暴露边界条件。",
+    "applicable_when": [
+      "对方使用所有、必然、总是、完全等绝对化表达",
+      "对方从局部现象推出普遍结论"
+    ],
+    "not_applicable_when": [
+      "对方已经主动承认边界条件",
+      "对方的命题本身就是明确限定条件下的命题"
+    ],
+    "triggers": [
+      "所有",
+      "必然",
+      "总是",
+      "完全",
+      "任何情况下"
+    ],
+    "critical_questions": [
+      "你的结论适用于哪些具体条件？",
+      "是否存在明显反例使绝对化表述不能成立？",
+      "你的证据能支持普遍性结论，还是只能支持有限情形？"
+    ],
+    "execution_steps": [
+      "抓取对方绝对化用语",
+      "要求其说明适用边界",
+      "提出潜在反例或例外情形",
+      "迫使其从普遍命题退到有限命题"
+    ],
+    "language_pattern": [
+      "你这里说的是‘{absolute_term}’，那是不是意味着在所有情形下都成立？",
+      "你的证据最多支持{narrow_scope}，还不足以推出{broad_scope}。",
+      "如果存在{exception_case}，那你的原命题就需要缩限。"
+    ],
+    "counter_move_risk": [
+      "对方可能迅速改口为较弱主张",
+      "对方可能说绝对表述只是修辞"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": true,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果没有具体反例支撑，容易停留在形式质疑",
+      "可能让对方轻松通过缩限主张止损"
+    ],
+    "success_signal": [
+      "对方主动缩窄命题范围",
+      "对方不再使用绝对化措辞",
+      "评委或听众开始关注边界条件"
+    ],
+    "tags": ["claim-scope", "opening", "framing", "qualification"]
+  },
+  {
+    "strategy_id": "DEMAND_DEFINITION",
+    "name": "要求定义",
+    "stage": ["opening", "argumentation"],
+    "function": "clarify",
+    "scheme_type": "definition_argument",
+    "target_component": ["claim", "warrant"],
+    "goal": "澄清关键术语的含义，防止对方利用模糊概念、偷换定义或宽泛价值词汇来支撑结论。",
+    "applicable_when": [
+      "核心术语存在明显歧义",
+      "对方使用价值色彩强但边界不明的词语",
+      "双方对同一术语可能采用不同理解"
+    ],
+    "not_applicable_when": [
+      "术语已在前文被双方共同确认",
+      "定义争议对当前结论没有实质影响"
+    ],
+    "triggers": [
+      "公平",
+      "自由",
+      "有效",
+      "伤害",
+      "责任",
+      "合理"
+    ],
+    "critical_questions": [
+      "你所说的{term}具体指什么？",
+      "这个定义的边界在哪里？",
+      "为什么你的定义优于其他可竞争定义？"
+    ],
+    "execution_steps": [
+      "识别关键歧义术语",
+      "要求对方给出可操作定义",
+      "检查定义是否与后续论证保持一致",
+      "若发现偷换，指出定义漂移"
+    ],
+    "language_pattern": [
+      "你这里的‘{term}’到底是指{candidate_a}还是{candidate_b}？",
+      "如果不先定义{term}，后面的比较就没有稳定标准。",
+      "你前后对{term}的使用并不一致。"
+    ],
+    "counter_move_risk": [
+      "对方可能给出过宽定义保留弹性",
+      "对方可能反指你陷入定义之争而逃避实体问题"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "none",
+      "need_definition": true,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "定义之争可能消耗较多时间",
+      "如果术语分歧并不影响结果，会显得过度抠字眼"
+    ],
+    "success_signal": [
+      "对方给出明确术语定义",
+      "争论围绕统一定义推进",
+      "对方失去通过模糊术语获利的空间"
+    ],
+    "tags": ["definition", "opening", "clarification", "semantic"]
+  },
+  {
+    "strategy_id": "DEMAND_CRITERION",
+    "name": "要求评判标准",
+    "stage": ["opening", "argumentation"],
+    "function": "frame",
+    "scheme_type": "pragmatic_argument",
+    "target_component": ["warrant", "claim"],
+    "goal": "要求对方明确比较或评价所依据的标准，避免在效率、公平、风险、权利等维度之间任意切换。",
+    "applicable_when": [
+      "对方声称某方案更好却未说明按什么标准更好",
+      "对方在不同评价维度之间切换"
+    ],
+    "not_applicable_when": [
+      "评价标准已由题目或规则清楚给出",
+      "双方已明确采用相同标准"
+    ],
+    "triggers": [
+      "更好",
+      "更优",
+      "更合理",
+      "更值得",
+      "更有效"
+    ],
+    "critical_questions": [
+      "你用什么标准判断‘更好’？",
+      "该标准为何应被优先采用？",
+      "如果换一个标准，你的结论是否还成立？"
+    ],
+    "execution_steps": [
+      "识别对方的比较性结论",
+      "要求其明确评价维度",
+      "检查论证是否始终在同一标准下成立",
+      "必要时提出替代标准进行压力测试"
+    ],
+    "language_pattern": [
+      "你说{option_a}比{option_b}更好，请先说明你依据的标准是什么。",
+      "如果标准是{criterion}，那你的证据是否真的对应这个标准？",
+      "你这里把{criterion_a}和{criterion_b}混用了。"
+    ],
+    "counter_move_risk": [
+      "对方可能列出多个标准分散战场",
+      "对方可能事后选择对自己最有利的标准"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": true,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果你自己也没有清晰标准，容易被反制",
+      "过度纠缠标准可能拖慢实体推进"
+    ],
+    "success_signal": [
+      "对方承认明确单一或优先标准",
+      "后续交锋围绕该标准集中展开",
+      "对方不能再随意更换评价维度"
+    ],
+    "tags": ["criterion", "opening", "framing", "comparison"]
+  },
+  {
+    "strategy_id": "LOCK_BURDEN_OF_PROOF",
+    "name": "固定举证责任",
+    "stage": ["opening", "argumentation"],
+    "function": "frame",
+    "scheme_type": "dialogue_rule",
+    "target_component": ["burden", "dialogue_move"],
+    "goal": "明确主张方应承担初始举证责任，防止对方通过要求反方先证伪来逃避证明自身主张。",
+    "applicable_when": [
+      "对方提出积极主张却要求你先反证",
+      "对方将无证据状态包装成默认正确"
+    ],
+    "not_applicable_when": [
+      "当前争论焦点已经转向你方提出的新主张",
+      "对方确实已经给出了一组正面理由"
+    ],
+    "triggers": [
+      "你先证明不是这样",
+      "除非你能证伪",
+      "没有证据说明它不成立"
+    ],
+    "critical_questions": [
+      "是谁提出了积极主张？",
+      "该主张的初始证据由谁提供？",
+      "你目前已经给出了足以支撑该主张的正面论证吗？"
+    ],
+    "execution_steps": [
+      "指出对方在要求你替其完成证明",
+      "重申主张方负初始举证责任",
+      "要求其提供正面证据",
+      "拒绝在对方未举证前接受其结论为默认成立"
+    ],
+    "language_pattern": [
+      "提出{claim}的是你，所以初始举证责任首先在你这边。",
+      "不能因为我还没完全证伪，你的主张就自动成立。",
+      "在你没有给出正面证据之前，这不是一个已被证明的结论。"
+    ],
+    "counter_move_risk": [
+      "对方可能快速补充一些表面证据",
+      "对方可能反指你回避正面回应"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "none",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果过度使用，会显得程序性强而内容少",
+      "若对方已提供一定证据，再单纯谈举证责任说服力会下降"
+    ],
+    "success_signal": [
+      "对方开始补充正面论证",
+      "评委或听众接受‘主张方需先证明’这一框架",
+      "对方无法再把无证据状态当成默认正确"
+    ],
+    "tags": ["burden", "opening", "dialogue", "proof"]
+  },
+  {
+    "strategy_id": "SEPARATE_FACT_VALUE",
+    "name": "区分事实争议与价值争议",
+    "stage": ["opening", "argumentation"],
+    "function": "clarify",
+    "scheme_type": "dialogue_management",
+    "target_component": ["claim", "warrant"],
+    "goal": "将事实层与规范层拆开，避免对方用价值判断替代事实证明，或用事实成立直接跳到应然结论。",
+    "applicable_when": [
+      "对方把事实判断和价值判断混合在一起",
+      "对方从‘是’直接跳到‘应当’"
+    ],
+    "not_applicable_when": [
+      "当前争议明确只限于事实层或价值层",
+      "对方已经分别论证事实与规范前提"
+    ],
+    "triggers": [
+      "既然它存在，所以就应该",
+      "因为有这种现象，所以这种政策是正当的",
+      "显然这是不公平的，因此事实也站不住"
+    ],
+    "critical_questions": [
+      "你当前在争的是事实真假还是价值取舍？",
+      "即便事实成立，规范结论是否仍需额外前提？",
+      "即便价值目标成立，事实基础是否已经被证明？"
+    ],
+    "execution_steps": [
+      "识别对方是否混淆事实与价值层次",
+      "将发言拆为描述性命题与规范性命题",
+      "要求其分别提供支持理由",
+      "阻断从事实直接跳到规范结论的链路"
+    ],
+    "language_pattern": [
+      "这里其实有两个问题：第一，{fact_claim}是否成立；第二，即便成立，是否推出{normative_claim}。",
+      "你现在把‘事实如此’和‘因此应当如此’混在一起了。",
+      "规范结论还需要一个额外的价值前提。"
+    ],
+    "counter_move_risk": [
+      "对方可能补上一个非常宽泛的价值前提",
+      "对方可能说两者本来就不可分"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": true,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "在某些高度规范性议题中，硬拆可能显得教条",
+      "若拆分后你自己不能分别回应，效果会减弱"
+    ],
+    "success_signal": [
+      "对方被迫分别论证事实前提与价值前提",
+      "争论结构更清晰",
+      "对方无法再靠层次混淆快速推进结论"
+    ],
+    "tags": ["fact-value", "opening", "clarification", "normative"]
+  },
+  {
+    "strategy_id": "ATTACK_CAUSAL_LINK",
+    "name": "攻击因果链",
+    "stage": ["argumentation", "concluding"],
+    "function": "undercut",
+    "scheme_type": "causal_argument",
+    "target_component": ["warrant", "inference"],
+    "goal": "指出对方把相关性、时间先后或局部现象误当作因果证明，从而削弱其从前提到结论的推导力。",
+    "applicable_when": [
+      "对方明确主张A导致B",
+      "对方依赖未经证明的因果链",
+      "对方的政策主张建立在关键因果关系上"
+    ],
+    "not_applicable_when": [
+      "对方只是描述相关性而未主张因果",
+      "对方已提供较完整的机制、排他性证据且当前缺少有效反驳材料"
+    ],
+    "triggers": [
+      "因为A，所以B",
+      "A导致了B",
+      "只要做A，就会产生B",
+      "B的出现说明A在起作用"
+    ],
+    "critical_questions": [
+      "A与B是否只是相关而非因果？",
+      "A导致B的机制是否被证明？",
+      "是否存在第三变量同时导致A和B？",
+      "是否可能是B反过来影响A？"
+    ],
+    "execution_steps": [
+      "复述对方主张的因果链",
+      "指出其中关键中间环节缺失",
+      "说明相关、时间先后或个例不能直接证明因果",
+      "如有需要，补充替代解释或反例"
+    ],
+    "language_pattern": [
+      "你现在证明的最多只是{A}与{B}同时出现，还没有证明是{A}导致了{B}。",
+      "从{A}到{B}之间还缺少{mechanism}这个关键环节。",
+      "你把相关性直接上升成因果，这一步并没有被证明。"
+    ],
+    "counter_move_risk": [
+      "对方可能补充机制论证",
+      "对方可能把强因果改成弱相关",
+      "对方可能引用研究作为因果背书"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": true,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "若误判对方只是举例或描述现象，会打偏",
+      "如果你没有具体替代解释，容易沦为空泛质疑"
+    ],
+    "success_signal": [
+      "对方开始补机制或证据",
+      "对方从确定因果退到概率性说法",
+      "评委开始关注其举证是否足够"
+    ],
+    "tags": ["causality", "undercut", "argumentation", "offense"]
+  },
+  {
+    "strategy_id": "RAISE_CONFOUNDER",
+    "name": "提出第三变量",
+    "stage": ["argumentation"],
+    "function": "undercut",
+    "scheme_type": "causal_argument",
+    "target_component": ["inference", "warrant"],
+    "goal": "通过提出可能同时影响双方变量的第三因素，削弱对方的直接因果推断。",
+    "applicable_when": [
+      "对方从A与B的联动关系直接得出A导致B",
+      "存在合理的共同原因候选项"
+    ],
+    "not_applicable_when": [
+      "对方已经系统排除了主要混杂变量",
+      "你提不出任何有说服力的共同原因"
+    ],
+    "triggers": [
+      "A升高时B也升高",
+      "A出现之后B变多了",
+      "A与B高度相关"
+    ],
+    "critical_questions": [
+      "是否存在C同时影响A与B？",
+      "对方是否排除了主要混杂因素？",
+      "如果考虑C，原因果关系是否仍稳定成立？"
+    ],
+    "execution_steps": [
+      "指出当前只观察到A与B共变",
+      "提出一个或多个可能的共同原因C",
+      "说明若C存在，则A→B并非唯一解释",
+      "要求对方证明已排除这些混杂因素"
+    ],
+    "language_pattern": [
+      "你不能直接把{A}和{B}的同步变化理解为因果，因为也可能是{C}同时推动了两者。",
+      "在没有排除{confounder}之前，这条因果链并不稳。",
+      "这至少说明还有替代解释存在。"
+    ],
+    "counter_move_risk": [
+      "对方可能说第三变量影响很小",
+      "对方可能拿控制变量研究来回应"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "若第三变量过于牵强，会降低可信度",
+      "如果对方已有高质量控制研究，你会被反打"
+    ],
+    "success_signal": [
+      "对方被迫讨论混杂因素",
+      "原本简单的直接因果被改写为条件性关系",
+      "听众意识到解释并非唯一"
+    ],
+    "tags": ["causality", "confounder", "alternative-explanation", "undercut"]
+  },
+  {
+    "strategy_id": "QUESTION_CAUSAL_DIRECTION",
+    "name": "质疑因果方向",
+    "stage": ["argumentation"],
+    "function": "undercut",
+    "scheme_type": "causal_argument",
+    "target_component": ["warrant", "inference"],
+    "goal": "指出对方主张的因果方向可能倒置，削弱其从现象关联到方向性结论的推理。",
+    "applicable_when": [
+      "A与B之间存在双向影响可能",
+      "对方未说明时间顺序与作用路径"
+    ],
+    "not_applicable_when": [
+      "因果方向有强实验证据支持",
+      "双方讨论的只是是否有关联而非方向"
+    ],
+    "triggers": [
+      "A导致B",
+      "正因为有A，所以才会有B"
+    ],
+    "critical_questions": [
+      "为什么不是B导致A？",
+      "时间顺序是否支持你声称的方向？",
+      "机制证据是否只支持单向因果而非双向反馈？"
+    ],
+    "execution_steps": [
+      "承认两者可能相关",
+      "指出因果方向并未被证明",
+      "提出反向因果的可行路径",
+      "要求对方给出方向性证据"
+    ],
+    "language_pattern": [
+      "你证明了关联，但没有证明方向。",
+      "为什么不能理解为{B}反过来影响了{A}？",
+      "如果方向不确定，你后面的结论就站不稳。"
+    ],
+    "counter_move_risk": [
+      "对方可能引用时间序列或实验研究",
+      "对方可能承认双向关系后转而主张净效应"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "若反向因果明显不合理，策略会显得牵强",
+      "仅提出可能性而无支撑，力度有限"
+    ],
+    "success_signal": [
+      "对方开始补充方向性证据",
+      "对方承认因果是双向或复杂反馈",
+      "其原本确定性结论被削弱"
+    ],
+    "tags": ["causality", "direction", "undercut", "inference"]
+  },
+  {
+    "strategy_id": "DEMAND_CAUSAL_MECHANISM",
+    "name": "要求机制证明",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "causal_argument",
+    "target_component": ["warrant", "backing"],
+    "goal": "要求对方说明从原因到结果的中间作用机制，避免停留在表面相关或经验印象层面。",
+    "applicable_when": [
+      "对方提出因果主张但没有解释机制",
+      "关键结论依赖多个中间环节"
+    ],
+    "not_applicable_when": [
+      "当前争论不是因果关系",
+      "对方已充分说明机制且你没有针对性回应"
+    ],
+    "triggers": [
+      "A会带来B",
+      "只要实施A，就能实现B"
+    ],
+    "critical_questions": [
+      "A如何一步步导致B？",
+      "中间链条有哪些必要环节？",
+      "每个环节是否有独立证据支持？"
+    ],
+    "execution_steps": [
+      "锁定对方关键因果命题",
+      "要求其给出中间机制或实施路径",
+      "检查链条中是否存在未证明环节",
+      "抓住最薄弱环节发起攻击"
+    ],
+    "language_pattern": [
+      "你给了结论，但没有告诉我们{A}到底如何转化为{B}。",
+      "这条链路至少经过{step_1}、{step_2}、{step_3}，请你证明每一步都成立。",
+      "没有机制，相关性本身不足以支撑这个结论。"
+    ],
+    "counter_move_risk": [
+      "对方可能临场补机制",
+      "对方可能说公共辩论不需要到那么细的机制层面"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果议题本身允许经验主义证明，过度要求机制可能被视为抬杠",
+      "若对方补链条成功，你反而帮其完善论证"
+    ],
+    "success_signal": [
+      "对方在机制层面出现断裂或停顿",
+      "对方只能回到模糊表述",
+      "听众意识到结论缺少因果路径支撑"
+    ],
+    "tags": ["causality", "mechanism", "challenge", "argumentation"]
+  },
+  {
+    "strategy_id": "PROVIDE_ALTERNATIVE_EXPLANATION",
+    "name": "给出替代解释",
+    "stage": ["argumentation"],
+    "function": "rebut",
+    "scheme_type": "causal_argument",
+    "target_component": ["inference", "claim"],
+    "goal": "通过提供与对方不同但同样能解释现象的模型，削弱其解释的唯一性与优越性。",
+    "applicable_when": [
+      "对方把自己的解释呈现为唯一解释",
+      "你能提出更简洁或更符合证据的竞争解释"
+    ],
+    "not_applicable_when": [
+      "替代解释明显更弱或更复杂",
+      "对方并未声称唯一解释"
+    ],
+    "triggers": [
+      "这只能说明",
+      "唯一合理解释就是",
+      "显然就是因为"
+    ],
+    "critical_questions": [
+      "除了你的解释外，还有哪些解释可说明同一现象？",
+      "为什么你的解释优于替代解释？",
+      "你的解释是否真正排除了其他可能？"
+    ],
+    "execution_steps": [
+      "承认现象本身",
+      "提出一个可竞争的替代解释",
+      "说明替代解释在证据适配度、简洁性或范围上更强",
+      "迫使对方比较解释力而非假定唯一性"
+    ],
+    "language_pattern": [
+      "同样的现象也完全可以由{alternative_model}来解释。",
+      "你没有证明你的解释是唯一解释，更没有证明它是最优解释。",
+      "既然存在{alternative_explanation}，你的因果结论就不能直接成立。"
+    ],
+    "counter_move_risk": [
+      "对方可能要求你对替代解释承担更高举证责任",
+      "对方可能说替代解释只是可能性而非现实性"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "替代解释过于复杂会削弱说服力",
+      "若你无法解释更多事实，可能被对方压制"
+    ],
+    "success_signal": [
+      "对方开始比较多种解释而非直接断言唯一因果",
+      "争点从‘是否唯一正确’转向‘哪种解释更优’",
+      "对方结论强度下降"
+    ],
+    "tags": ["alternative-explanation", "causality", "rebut", "model-competition"]
+  },
+  {
+    "strategy_id": "POINT_OUT_BOUNDARY_CONDITION",
+    "name": "指出边界条件",
+    "stage": ["argumentation", "concluding"],
+    "function": "challenge",
+    "scheme_type": "causal_argument",
+    "target_component": ["claim"],
+    "goal": "指出对方的因果主张只在特定条件下成立，反击其将条件性关系外推为普遍规律。",
+    "applicable_when": [
+      "对方将局部经验推广到所有场景",
+      "某因果关系明显依赖特定背景条件"
+    ],
+    "not_applicable_when": [
+      "对方已主动限定适用场景",
+      "你无法指出任何有说服力的边界条件"
+    ],
+    "triggers": [
+      "只要A就会B",
+      "A一定能带来B",
+      "普遍来说"
+    ],
+    "critical_questions": [
+      "该关系在哪些条件下才成立？",
+      "离开这些条件后结论是否仍成立？",
+      "你的证据覆盖了多大范围的场景？"
+    ],
+    "execution_steps": [
+      "识别对方的泛化性表达",
+      "指出条件依赖因素",
+      "给出不满足条件的反例或场景",
+      "要求其将结论缩限为条件性命题"
+    ],
+    "language_pattern": [
+      "你的结论成立的前提是{condition}，但这并不是所有情形都满足。",
+      "一旦离开{boundary_condition}，你这条因果关系就未必成立。",
+      "你把条件性规律说成了普遍规律。"
+    ],
+    "counter_move_risk": [
+      "对方可能顺势缩窄命题自保",
+      "对方可能争辩该边界条件并不关键"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": true,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "若边界条件只是边缘例外，攻击收益有限",
+      "反例不典型时容易被归类为特殊情况"
+    ],
+    "success_signal": [
+      "对方缩窄结论",
+      "评委认可对方原命题过强",
+      "论证从普遍成立退回条件成立"
+    ],
+    "tags": ["causality", "boundary", "qualification", "argumentation"]
+  },
+  {
+    "strategy_id": "ATTACK_FALSE_ANALOGY",
+    "name": "攻击错误类比",
+    "stage": ["argumentation"],
+    "function": "undercut",
+    "scheme_type": "analogy_argument",
+    "target_component": ["warrant", "inference"],
+    "goal": "指出对方依赖的类比在关键结构属性上并不相似，因此不能支持其推论。",
+    "applicable_when": [
+      "对方用一个相似案例类推出本案结论",
+      "类比对象在关键变量上存在明显差异"
+    ],
+    "not_applicable_when": [
+      "类比只是辅助说明而非核心论证",
+      "相似性确实覆盖关键决定因素"
+    ],
+    "triggers": [
+      "这就像",
+      "正如",
+      "和……一样",
+      "可以类比为"
+    ],
+    "critical_questions": [
+      "两个案例在哪些关键属性上真正相似？",
+      "哪些差异会改变结论？",
+      "对方是否只挑了表面相似点而忽略结构差异？"
+    ],
+    "execution_steps": [
+      "复述对方的类比结构",
+      "区分表面相似点与关键决定性因素",
+      "指出足以破坏推论的差异",
+      "说明因此不能从类比对象直接推出本案结论"
+    ],
+    "language_pattern": [
+      "你抓住了{similarity}这个表面相似点，但忽略了更关键的{difference}。",
+      "类比能成立，前提是决定结果的结构因素相似，而这里并不是这样。",
+      "这不是同类问题，所以不能直接照搬结论。"
+    ],
+    "counter_move_risk": [
+      "对方可能补充更多相似点",
+      "对方可能退回说类比只是帮助理解"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果你指出的差异不影响结论，会被认为抓枝节",
+      "若类比本来只是修辞，打击收益不高"
+    ],
+    "success_signal": [
+      "对方无法说明关键结构相似性",
+      "类比从核心支撑降为修辞辅助",
+      "听众开始质疑类比的可迁移性"
+    ],
+    "tags": ["analogy", "false-analogy", "undercut", "comparison"]
+  },
+  {
+    "strategy_id": "QUESTION_COMPARABILITY",
+    "name": "质疑可比性",
+    "stage": ["opening", "argumentation"],
+    "function": "challenge",
+    "scheme_type": "comparison_argument",
+    "target_component": ["premise", "warrant"],
+    "goal": "指出对方选取的比较对象在背景、制度、口径、时点等方面不具备可比性，从而削弱比较结论。",
+    "applicable_when": [
+      "对方做跨国家、跨行业、跨时代比较",
+      "比较对象背景条件差异很大"
+    ],
+    "not_applicable_when": [
+      "对方已充分控制可比性因素",
+      "比较本身只是粗略启发而非结论基础"
+    ],
+    "triggers": [
+      "看看其他国家",
+      "在另一个行业也是如此",
+      "过去也是这样"
+    ],
+    "critical_questions": [
+      "两个对象是否处于相同或足够相近的条件下？",
+      "统计口径、制度背景、时间环境是否一致？",
+      "如果这些条件不同，比较还能支持原结论吗？"
+    ],
+    "execution_steps": [
+      "识别对方的比较对象",
+      "列出影响可比性的核心条件",
+      "指出其中不一致的部分",
+      "说明比较结论因不可比而失效或需弱化"
+    ],
+    "language_pattern": [
+      "你把{case_a}和{case_b}放在一起比，但二者在{dimension}上并不处于同一条件集。",
+      "没有可比性，比较得出的优劣结论就不稳。",
+      "你比较的是结果，但忽略了背景约束完全不同。"
+    ],
+    "counter_move_risk": [
+      "对方可能说比较只需要方向性启示",
+      "对方可能挑选个别维度强调仍有相似性"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果不可比性只是程度问题而非致命问题，打击有限",
+      "你需要清楚说明哪些差异是关键差异"
+    ],
+    "success_signal": [
+      "对方承认比较对象不完全可比",
+      "比较结论从确定性证据降为参考性信息",
+      "听众不再把该比较当作直接证明"
+    ],
+    "tags": ["comparison", "comparability", "challenge", "premise"]
+  },
+  {
+    "strategy_id": "REPLACE_REFERENCE_CASE",
+    "name": "替换参照案例",
+    "stage": ["argumentation"],
+    "function": "rebut",
+    "scheme_type": "comparison_argument",
+    "target_component": ["premise", "claim"],
+    "goal": "指出对方选择的参照案例存在选择性偏差，并提出更具代表性或更贴近本案条件的对照案例。",
+    "applicable_when": [
+      "对方刻意选择最有利案例作为模板",
+      "存在更接近本案结构的参照对象"
+    ],
+    "not_applicable_when": [
+      "你拿不出更优参照案例",
+      "对方案例本身已是最贴切的比较对象"
+    ],
+    "triggers": [
+      "最典型的例子就是",
+      "我们只要看X就知道",
+      "最成功的案例是"
+    ],
+    "critical_questions": [
+      "这个参照案例有代表性吗？",
+      "是否存在更接近本案条件的对照对象？",
+      "如果换参照对象，结论是否会改变？"
+    ],
+    "execution_steps": [
+      "指出对方案例选择存在偏向",
+      "说明其代表性或贴近度不足",
+      "引入更合适的参照案例",
+      "展示新案例导向不同结论"
+    ],
+    "language_pattern": [
+      "你挑的是对你最有利的{reference_case}，但它并不代表整体情况。",
+      "如果我们真的要找类比或参照，更接近本案的其实是{better_case}。",
+      "换一个更合理的对照，结论就不一样了。"
+    ],
+    "counter_move_risk": [
+      "对方可能说不存在完美参照，只求启示",
+      "对方可能争辩你提出的新案例同样有偏"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": true
+    },
+    "risks": [
+      "若新参照案例并不明显更优，会削弱说服力",
+      "陷入案例互换战可能拖长战线"
+    ],
+    "success_signal": [
+      "对方不得不为其案例选择辩护",
+      "听众意识到存在样本选择偏差",
+      "原本单一方向的参照证据被中和"
+    ],
+    "tags": ["comparison", "reference-case", "rebut", "selection-bias"]
+  },
+  {
+    "strategy_id": "COUNTER_ANALOGY",
+    "name": "反类比",
+    "stage": ["argumentation"],
+    "function": "rebut",
+    "scheme_type": "analogy_argument",
+    "target_component": ["claim", "warrant"],
+    "goal": "通过提出一个结构上更贴近本案且导向相反结论的类比，削弱对方原类比的支配力。",
+    "applicable_when": [
+      "无法完全否掉对方类比，但可以提出更强类比",
+      "存在更贴近争议结构的比较对象"
+    ],
+    "not_applicable_when": [
+      "你提出的新类比只是另一个表面相似案例",
+      "对方的类比本来就不是核心支撑"
+    ],
+    "triggers": [
+      "这就像",
+      "你可以把它理解成"
+    ],
+    "critical_questions": [
+      "是否有一个在关键结构上更像本案的案例？",
+      "为什么新类比比原类比更相关？",
+      "新类比导向的结论是否更符合争议核心？"
+    ],
+    "execution_steps": [
+      "承认类比在辩论中的启发作用",
+      "指出原类比相关性不足",
+      "给出一个更贴切的类比对象",
+      "利用新类比推导相反或更审慎结论"
+    ],
+    "language_pattern": [
+      "如果真要类比，与其说像{their_case}，不如说更像{our_case}。",
+      "因为本案真正关键的是{key_structure}，而这一点在{our_case}中更接近。",
+      "所以顺着类比推下去，反而更支持{our_conclusion}。"
+    ],
+    "counter_move_risk": [
+      "对方可能转为攻击你类比的弱点",
+      "双方可能陷入类比堆叠，脱离实体证据"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "类比战很容易演变成修辞对冲",
+      "若新类比并不显著更优，效果有限"
+    ],
+    "success_signal": [
+      "对方原类比不再具有唯一导向性",
+      "听众接受至少存在另一个更合理的理解框架",
+      "争点回到结构性差异与实证支持"
+    ],
+    "tags": ["analogy", "counter-analogy", "rebut", "comparison"]
+  },
+  {
+    "strategy_id": "CHALLENGE_EXPERTISE",
+    "name": "质疑专家资格",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "expert_opinion",
+    "target_component": ["premise", "credibility"],
+    "goal": "区分‘知名’与‘相关专业资格’，削弱对方用不匹配权威背书论证的可信度。",
+    "applicable_when": [
+      "对方引用专家但专业领域不匹配",
+      "对方借名人、公众人物或泛学者背书"
+    ],
+    "not_applicable_when": [
+      "该专家确实在该争议问题上具有直接研究资历",
+      "对方引用的是系统综述或学界共识而非单人权威"
+    ],
+    "triggers": [
+      "专家都说",
+      "某教授认为",
+      "权威人士指出"
+    ],
+    "critical_questions": [
+      "该专家是否在这个具体问题上具有专业资格？",
+      "该发言是否属于其专长范围之内？",
+      "这是一手研究判断，还是泛泛评论？"
+    ],
+    "execution_steps": [
+      "识别被引用权威的具体身份",
+      "区分其一般声望与领域相关性",
+      "指出其与争议问题之间的专业错位",
+      "要求回到更直接的证据来源"
+    ],
+    "language_pattern": [
+      "有名不等于在这个具体问题上有相关专业资格。",
+      "这位{expert}在{field_a}有成就，但你现在讨论的是{field_b}。",
+      "引用权威前，先确认这是不是他的专业范围。"
+    ],
+    "counter_move_risk": [
+      "对方可能补充该专家的交叉研究经历",
+      "对方可能转而强调‘至少值得重视’"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "none",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果领域相关性其实足够，质疑会显得挑刺",
+      "过度攻击人物可能被视为人身化"
+    ],
+    "success_signal": [
+      "对方不再仅凭专家名号推进结论",
+      "讨论转回到原始证据或研究方法",
+      "听众开始区分名望与专业匹配"
+    ],
+    "tags": ["expert", "credibility", "authority", "challenge"]
+  },
+  {
+    "strategy_id": "QUESTION_EXPERT_CONSENSUS",
+    "name": "质疑专家共识度",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "expert_opinion",
+    "target_component": ["backing", "credibility"],
+    "goal": "指出单个专家观点不等于领域共识，防止对方用个体意见伪装成稳定学界结论。",
+    "applicable_when": [
+      "对方拿单个专家意见代表整个学界",
+      "问题本身在专家群体中存在争议"
+    ],
+    "not_applicable_when": [
+      "该问题确有明确共识文件或系统性综述支持",
+      "对方已明确只是在引用个体观点作为参考"
+    ],
+    "triggers": [
+      "专家都认为",
+      "学界早就证明",
+      "权威意见已经很明确"
+    ],
+    "critical_questions": [
+      "这是个体观点还是领域共识？",
+      "是否存在重要的反对意见或分歧？",
+      "有没有更高层级的共识性证据？"
+    ],
+    "execution_steps": [
+      "区分单人意见与集体共识",
+      "追问共识依据的范围与来源",
+      "指出领域内部分歧或证据不确定性",
+      "降低该权威背书的强度"
+    ],
+    "language_pattern": [
+      "单个专家的意见不能直接等同于整个领域的共识。",
+      "你现在引用的是一个声音，不是共识本身。",
+      "如果真是共识，请给出系统综述、行业指南或更高层级证据。"
+    ],
+    "counter_move_risk": [
+      "对方可能补充更多同向专家",
+      "对方可能把主张降级为‘至少是重要观点’"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果确实存在高共识，质疑会反噬",
+      "你需要区分‘尚有分歧’与‘毫无根据’"
+    ],
+    "success_signal": [
+      "对方承认只是部分观点而非共识",
+      "听众不再把单一引述当作终局证明",
+      "对方被迫补充更高层级证据"
+    ],
+    "tags": ["expert", "consensus", "authority", "backing"]
+  },
+  {
+    "strategy_id": "QUESTION_EXPERT_BIAS",
+    "name": "质疑利益冲突",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "expert_opinion",
+    "target_component": ["credibility", "premise"],
+    "goal": "提示被引用权威或机构可能存在利益关联、立场偏向或选择性呈现，从而降低其证言权重。",
+    "applicable_when": [
+      "专家或机构有明显商业、政治或组织利益",
+      "来源与结论方向存在直接利益耦合"
+    ],
+    "not_applicable_when": [
+      "没有合理证据表明存在利益关联",
+      "对方引用的是透明披露且方法稳健的研究"
+    ],
+    "triggers": [
+      "某机构研究表明",
+      "行业专家指出",
+      "某组织报告认为"
+    ],
+    "critical_questions": [
+      "该来源是否存在利益冲突？",
+      "这种利益关系是否可能影响结论或呈现方式？",
+      "是否有独立来源得出相同结论？"
+    ],
+    "execution_steps": [
+      "识别来源及其利益关联",
+      "指出其与结论方向的潜在一致性",
+      "说明这不会自动否定结论，但会降低权重",
+      "要求独立验证或交叉来源支持"
+    ],
+    "language_pattern": [
+      "问题不在于它一定错，而在于它并不是一个中立来源。",
+      "当{source}在这个结论上有直接利益时，我们至少要降低它的证明权重。",
+      "如果结论可靠，应该能得到独立来源的支持。"
+    ],
+    "counter_move_risk": [
+      "对方可能反指你在做人身攻击或动机论证",
+      "对方可能说即便有利益关联，结论仍可能为真"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "不能把利益冲突直接等同于结论错误",
+      "如果没有明确利益链条，质疑会显得阴谋化"
+    ],
+    "success_signal": [
+      "对方承认该来源不能单独构成决定性证据",
+      "讨论转向独立验证与多源比对",
+      "听众对来源中立性保持保留"
+    ],
+    "tags": ["expert", "bias", "conflict-of-interest", "credibility"]
+  },
+  {
+    "strategy_id": "DEMAND_PRIMARY_EVIDENCE",
+    "name": "要求原始证据",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "expert_opinion",
+    "target_component": ["data", "backing"],
+    "goal": "要求从专家背书回到其所依据的数据、研究设计或原始材料，避免以‘谁说的’代替‘为什么成立’。",
+    "applicable_when": [
+      "对方只说某专家支持某结论",
+      "专家结论本身成为主要证据而非研究材料"
+    ],
+    "not_applicable_when": [
+      "当前轮次只需要快速引用权威背景",
+      "原始证据不易获取且双方都接受权威总结"
+    ],
+    "triggers": [
+      "某专家认为",
+      "专家早就证明",
+      "学者指出"
+    ],
+    "critical_questions": [
+      "该专家结论依据的原始证据是什么？",
+      "研究方法、样本和数据是否可靠？",
+      "如果回到原始材料，结论是否仍成立？"
+    ],
+    "execution_steps": [
+      "承认专家意见可以作为线索",
+      "追问其背后的研究和数据",
+      "要求展示方法、样本或原始材料",
+      "将论证重心从权威身份转向证据质量"
+    ],
+    "language_pattern": [
+      "我不反对引用专家，但真正重要的是他依据什么证据得出这个判断。",
+      "请把‘谁说的’转成‘凭什么这么说’。",
+      "如果原始证据站不住，专家背书本身也不能成立。"
+    ],
+    "counter_move_risk": [
+      "对方可能说辩论现场不可能展开全部研究细节",
+      "对方可能转而依赖专家声望"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "required",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果现场无法展开原始证据，可能拖慢节奏",
+      "若你自己也无法处理方法论细节，可能陷入空追问"
+    ],
+    "success_signal": [
+      "对方开始谈研究方法和数据而非只谈名头",
+      "权威证据被降级为证据入口而非终点",
+      "听众开始关注证据质量而不是身份"
+    ],
+    "tags": ["expert", "primary-evidence", "data", "challenge"]
+  },
+  {
+    "strategy_id": "ATTACK_HASTY_GENERALIZATION",
+    "name": "攻击以偏概全",
+    "stage": ["argumentation", "concluding"],
+    "function": "undercut",
+    "scheme_type": "statistical_generalization",
+    "target_component": ["premise", "claim"],
+    "goal": "指出对方从少量样本、局部经验或有限观察中推出过宽泛结论，削弱其归纳有效性。",
+    "applicable_when": [
+      "对方用少数案例支持大范围结论",
+      "样本明显不足以代表整体"
+    ],
+    "not_applicable_when": [
+      "对方明确只是提出初步趋势或存在性证明",
+      "样本虽然少但具有高度代表性且结论被限定得很弱"
+    ],
+    "triggers": [
+      "几个例子已经说明",
+      "从这些案例就能看出",
+      "这足以证明普遍规律"
+    ],
+    "critical_questions": [
+      "样本量是否足够？",
+      "样本是否具有代表性？",
+      "证据能支持‘存在某现象’，还是支持‘普遍成立’？"
+    ],
+    "execution_steps": [
+      "指出对方证据规模有限",
+      "区分存在性证明与普遍性结论",
+      "质疑样本代表性或覆盖范围",
+      "迫使其缩窄结论强度"
+    ],
+    "language_pattern": [
+      "几个例子最多说明‘可能存在’，还不足以推出‘普遍如此’。",
+      "你的样本规模和结论强度并不匹配。",
+      "从局部现象跳到整体判断，这一步太快了。"
+    ],
+    "counter_move_risk": [
+      "对方可能临时补充更多案例",
+      "对方可能将结论改弱为‘至少说明趋势’"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果对方本来只主张有限结论，攻击会过度",
+      "你需要解释为什么现有样本不能外推"
+    ],
+    "success_signal": [
+      "对方缩弱结论",
+      "对方开始讨论样本覆盖与代表性",
+      "听众不再把少数案例当作整体证明"
+    ],
+    "tags": ["generalization", "sample", "undercut", "evidence"]
+  },
+  {
+    "strategy_id": "ATTACK_ANECDOTAL_EVIDENCE",
+    "name": "攻击轶事证据",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "example_argument",
+    "target_component": ["data"],
+    "goal": "指出个案故事、个人经历或单一事件只能提供直观印象，不能替代系统性证据。",
+    "applicable_when": [
+      "对方用个体遭遇、单一案例、情绪化故事支撑广泛结论",
+      "论证高度依赖轶事而非统计或系统资料"
+    ],
+    "not_applicable_when": [
+      "个案仅用于说明现象存在而非证明普遍规律",
+      "当前争议正是针对该个案本身"
+    ],
+    "triggers": [
+      "我认识一个人",
+      "有个真实案例",
+      "某个故事说明"
+    ],
+    "critical_questions": [
+      "这个个案是典型还是例外？",
+      "是否有系统性证据支持同方向结论？",
+      "该故事说明的是存在性还是普遍性？"
+    ],
+    "execution_steps": [
+      "承认个案的叙事力量",
+      "指出其不能直接代表整体分布",
+      "要求补充系统性证据",
+      "将论证从故事拉回样本与统计层面"
+    ],
+    "language_pattern": [
+      "这个故事可以说明‘发生过’，但不能说明‘普遍如此’。",
+      "个案很有感染力，但感染力不等于代表性。",
+      "如果要支持整体结论，我们需要系统证据，而不是单一轶事。"
+    ],
+    "counter_move_risk": [
+      "对方可能强调辩题重在现实感受而非纯统计",
+      "对方可能补充多个个案形成叠加压力"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果听众高度受叙事驱动，纯方法论反击可能显得冷",
+      "你最好补一句承认个案价值，再指出其证明边界"
+    ],
+    "success_signal": [
+      "对方被迫寻找系统证据",
+      "故事被降级为说明材料而非核心证明",
+      "听众开始区分典型性与感染力"
+    ],
+    "tags": ["anecdote", "example", "data", "challenge"]
+  },
+  {
+    "strategy_id": "QUESTION_SAMPLE_BIAS",
+    "name": "质疑样本偏差",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "statistical_generalization",
+    "target_component": ["premise", "data"],
+    "goal": "指出样本来源过程本身存在系统性偏差，使结论不能代表目标总体。",
+    "applicable_when": [
+      "样本来自自选、自报、平台偏置或特定群体",
+      "样本筛选规则会系统性排除某类对象"
+    ],
+    "not_applicable_when": [
+      "样本已通过合理抽样或校正处理",
+      "对方结论只针对样本本身而非总体"
+    ],
+    "triggers": [
+      "根据网上投票",
+      "根据用户反馈",
+      "根据参与者样本"
+    ],
+    "critical_questions": [
+      "样本是如何获取的？",
+      "是否存在自选择偏差或平台偏差？",
+      "被遗漏的人群会不会改变整体结论？"
+    ],
+    "execution_steps": [
+      "追问样本来源和筛选机制",
+      "指出可能被过度代表和被忽略的群体",
+      "说明偏差如何扭曲总体判断",
+      "要求对方证明样本仍可代表总体"
+    ],
+    "language_pattern": [
+      "问题不只是样本多不多，而是这些样本是怎么来的。",
+      "如果{group_a}更容易进入样本，而{group_b}被系统性排除，结论当然会偏。",
+      "在样本机制不清楚之前，这个统计不能直接代表整体。"
+    ],
+    "counter_move_risk": [
+      "对方可能说样本虽不完美但足够参考",
+      "对方可能强调趋势性而非精确性"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "若你无法清楚说明偏差方向，攻击力度会下降",
+      "在数据条件有限场景下，过度追求完美样本可能显得脱离现实"
+    ],
+    "success_signal": [
+      "对方开始解释抽样机制",
+      "其统计结论从整体判断退回有限参考",
+      "听众开始质疑样本代表性"
+    ],
+    "tags": ["sample-bias", "statistics", "premise", "challenge"]
+  },
+  {
+    "strategy_id": "QUESTION_DATA_METRIC",
+    "name": "质疑数据口径",
+    "stage": ["opening", "argumentation"],
+    "function": "challenge",
+    "scheme_type": "measurement_argument",
+    "target_component": ["premise", "data"],
+    "goal": "指出对方使用的数据指标定义不一致、统计口径不统一或测量方式有误，从而削弱其数据论证可靠性。",
+    "applicable_when": [
+      "对方比较多个数据来源但口径不同",
+      "关键指标定义模糊或前后不一致"
+    ],
+    "not_applicable_when": [
+      "数据定义已被统一说明",
+      "指标差异对结论几乎没有影响"
+    ],
+    "triggers": [
+      "数据显示",
+      "根据统计",
+      "从这些指标可以看出"
+    ],
+    "critical_questions": [
+      "这个指标是如何定义的？",
+      "不同来源之间的统计口径一致吗？",
+      "如果口径变化，结论是否会改变？"
+    ],
+    "execution_steps": [
+      "锁定关键指标",
+      "要求明确其定义和统计方式",
+      "比较不同来源口径是否一致",
+      "指出不可直接横向比较之处"
+    ],
+    "language_pattern": [
+      "你这里看起来是在比较同一个指标，但其实口径并不一致。",
+      "如果{metric}在不同来源中的定义不同，直接对比就会误导。",
+      "在指标没统一之前，这组数据还不能推出你那个结论。"
+    ],
+    "counter_move_risk": [
+      "对方可能说口径差异不影响大方向",
+      "对方可能补充标准化处理"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "required",
+      "need_definition": true,
+      "need_comparison_case": false,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果口径差异确实细微，可能被视为技术性吹毛求疵",
+      "你最好说明口径差异会如何实质影响结论"
+    ],
+    "success_signal": [
+      "对方不得不解释指标定义",
+      "原先清晰的比较结论变得不确定",
+      "听众认识到数据并非天然可比"
+    ],
+    "tags": ["data", "metric", "measurement", "challenge"]
+  },
+  {
+    "strategy_id": "QUESTION_TEMPORAL_EXTRAPOLATION",
+    "name": "质疑时间外推",
+    "stage": ["argumentation", "concluding"],
+    "function": "challenge",
+    "scheme_type": "prediction_argument",
+    "target_component": ["claim", "warrant"],
+    "goal": "指出对方把过去趋势直接延伸到未来，却没有证明支持该趋势持续的背景条件仍然存在。",
+    "applicable_when": [
+      "对方从历史数据直接预测未来",
+      "争议环境正在发生结构性变化"
+    ],
+    "not_applicable_when": [
+      "趋势延续有较强机制支持",
+      "对方只是进行短期谨慎预测"
+    ],
+    "triggers": [
+      "过去如此，未来也会如此",
+      "趋势已经很明显",
+      "照这个速度发展下去"
+    ],
+    "critical_questions": [
+      "支撑过去趋势的条件现在还存在吗？",
+      "是否出现了制度、技术或环境上的结构性变化？",
+      "为什么过去规律可以稳定延伸到未来？"
+    ],
+    "execution_steps": [
+      "承认历史数据的重要性",
+      "指出预测需要额外前提而非自动延伸",
+      "强调结构性变化或制度转折",
+      "削弱确定性预测强度"
+    ],
+    "language_pattern": [
+      "历史趋势不是未来结果的自动保证。",
+      "你把‘过去如此’直接推成‘未来必然如此’，中间缺了趋势持续的条件说明。",
+      "只要{structural_change}发生，原来的外推就会失效。"
+    ],
+    "counter_move_risk": [
+      "对方可能用惯性、路径依赖或长期机制回应",
+      "对方可能把预测弱化为概率判断"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": true
+    },
+    "risks": [
+      "若缺少明确结构变化线索，攻击会显得空泛",
+      "仅指出未来不确定不等于反证对方结论"
+    ],
+    "success_signal": [
+      "对方承认预测只是条件性判断",
+      "其原本确定性叙述被削弱为趋势推测",
+      "听众开始关注未来条件变化"
+    ],
+    "tags": ["prediction", "temporal", "extrapolation", "challenge"]
+  },
+  {
+    "strategy_id": "ATTACK_OVERSTATED_IMPACT",
+    "name": "攻击效果夸大",
+    "stage": ["argumentation", "concluding"],
+    "function": "challenge",
+    "scheme_type": "pragmatic_argument",
+    "target_component": ["claim", "warrant"],
+    "goal": "指出对方将可能收益夸大为确定、巨大或全面的效果，削弱其政策或行动主张的可信度。",
+    "applicable_when": [
+      "对方声称某措施会带来显著收益但证据薄弱",
+      "对方从有限正面信号推导出巨大效果"
+    ],
+    "not_applicable_when": [
+      "对方已明确将收益表述为有限且条件性的",
+      "存在强证据支持高幅度效果"
+    ],
+    "triggers": [
+      "会大幅改善",
+      "显著提升",
+      "彻底解决",
+      "效果非常明显"
+    ],
+    "critical_questions": [
+      "收益规模有何证据支持？",
+      "你证明的是可能有效，还是显著有效？",
+      "是否把局部改善说成全面解决？"
+    ],
+    "execution_steps": [
+      "识别对方关于效果规模的表达",
+      "区分方向成立与幅度成立",
+      "要求对方提供量级或可比性证据",
+      "指出夸大部分超出证据支持"
+    ],
+    "language_pattern": [
+      "你现在最多证明了‘可能有帮助’，还没有证明‘会产生这么大的效果’。",
+      "方向正确不等于幅度巨大。",
+      "你把有限改善说成了全面解决。"
+    ],
+    "counter_move_risk": [
+      "对方可能把原结论缩弱为‘至少有益’",
+      "对方可能补充案例证明效果规模"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "required",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": true
+    },
+    "risks": [
+      "如果幅度本来不是争点，收益有限",
+      "你需避免把‘有效性存在’和‘效果被夸大’混为一谈"
+    ],
+    "success_signal": [
+      "对方缩弱收益表述",
+      "听众开始区分‘有帮助’与‘效果显著’",
+      "政策吸引力被明显削弱"
+    ],
+    "tags": ["policy", "impact", "overstatement", "challenge"]
+  },
+  {
+    "strategy_id": "RAISE_SIDE_EFFECTS",
+    "name": "提出副作用",
+    "stage": ["argumentation"],
+    "function": "rebut",
+    "scheme_type": "pragmatic_argument",
+    "target_component": ["warrant", "claim"],
+    "goal": "指出对方只论证正向收益而忽视负面外部性、成本转移或次生后果，使其净收益判断不完整。",
+    "applicable_when": [
+      "对方只谈收益不谈代价",
+      "政策或行动明显可能带来外部性"
+    ],
+    "not_applicable_when": [
+      "对方已系统处理副作用并证明净收益依然更高",
+      "副作用极小且不影响总体判断"
+    ],
+    "triggers": [
+      "只要这么做就能解决",
+      "这个方案显然更好",
+      "收益远远大于问题"
+    ],
+    "critical_questions": [
+      "该方案有哪些副作用或隐性成本？",
+      "这些副作用会不会抵消主要收益？",
+      "代价由谁承担，是否存在分配不公？"
+    ],
+    "execution_steps": [
+      "承认对方提出的正向收益",
+      "指出其论证遗漏了负面后果",
+      "补充副作用、外部性或成本转移",
+      "重新把判断标准拉回净效果比较"
+    ],
+    "language_pattern": [
+      "你只算了收益，没有算代价。",
+      "这个方案不是没有效果，而是它的副作用可能足以抵消你强调的收益。",
+      "关键不是有没有好处，而是净效果是否仍然为正。"
+    ],
+    "counter_move_risk": [
+      "对方可能说副作用可管理或可接受",
+      "对方可能反问你是否存在更低副作用的替代方案"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "副作用若只是边缘问题，攻击显得轻",
+      "必须解释副作用为什么具有决策相关性"
+    ],
+    "success_signal": [
+      "对方被迫正面回应成本与副作用",
+      "讨论从单边收益转向净收益比较",
+      "听众开始考虑分配与外部性"
+    ],
+    "tags": ["policy", "side-effect", "externality", "rebut"]
+  },
+  {
+    "strategy_id": "QUESTION_FEASIBILITY",
+    "name": "质疑可执行性",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "means_end_argument",
+    "target_component": ["warrant", "backing"],
+    "goal": "指出对方方案虽目标美好，但在资源、能力、激励、制度或执行链条上缺乏现实可操作性。",
+    "applicable_when": [
+      "对方提出政策方案但缺乏实施路径",
+      "方案依赖复杂协调、巨额资源或高度理想化前提"
+    ],
+    "not_applicable_when": [
+      "对方已给出可执行机制与资源配置",
+      "题目只要求价值判断而不讨论实施"
+    ],
+    "triggers": [
+      "我们只要推行",
+      "政府/平台/社会应该",
+      "完全可以做到"
+    ],
+    "critical_questions": [
+      "实施该方案需要哪些资源与主体？",
+      "执行主体是否具备能力与激励？",
+      "制度摩擦、成本和合规问题是否可控？"
+    ],
+    "execution_steps": [
+      "承认目标层面的吸引力",
+      "把讨论拉到实施条件",
+      "逐项检查资源、能力、激励与制度障碍",
+      "指出方案从目标到落地之间缺少可行路径"
+    ],
+    "language_pattern": [
+      "目标好不等于路径可行。",
+      "你证明了它‘值得做’，但还没有证明它‘做得到’。",
+      "如果没有{resource}/{institutional_support}/{implementation_actor}，这个方案就停留在口号层面。"
+    ],
+    "counter_move_risk": [
+      "对方可能给出简化版执行路径",
+      "对方可能把辩题重心转向价值优先而非完全落地"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果题目偏理念辩，可执行性未必是决定因素",
+      "需要避免把‘有难度’偷换成‘不可行’"
+    ],
+    "success_signal": [
+      "对方开始补执行细节",
+      "其原本理想化方案暴露落地断层",
+      "评委开始关注路径而非口号"
+    ],
+    "tags": ["policy", "feasibility", "means-end", "challenge"]
+  },
+  {
+    "strategy_id": "DEMAND_ALTERNATIVE_COMPARISON",
+    "name": "要求替代方案比较",
+    "stage": ["argumentation"],
+    "function": "challenge",
+    "scheme_type": "pragmatic_argument",
+    "target_component": ["claim", "warrant"],
+    "goal": "指出对方只证明了某方案‘有帮助’，却没有证明它在现实选项集中是最优或更优方案。",
+    "applicable_when": [
+      "对方把‘可行方案之一’说成‘最佳方案’",
+      "存在多个现实可选路径"
+    ],
+    "not_applicable_when": [
+      "辩题只要求证明该方案优于现状而非优于所有替代方案",
+      "对方已进行充分比较"
+    ],
+    "triggers": [
+      "最好的办法是",
+      "唯一合理方案是",
+      "我们当然应该选择这个"
+    ],
+    "critical_questions": [
+      "是否存在成本更低或副作用更小的替代方案？",
+      "你为什么证明的是‘最好’，而不是仅仅‘有益’？",
+      "与其他现实选项相比，它的净收益如何？"
+    ],
+    "execution_steps": [
+      "承认对方方案可能有一定效果",
+      "指出决策是相对选择而非绝对判断",
+      "引入可行替代项进行横向比较",
+      "要求其证明自身方案具有相对优势"
+    ],
+    "language_pattern": [
+      "你证明的最多是‘这个方案有帮助’，不是‘这是最值得选的方案’。",
+      "公共决策从来不是在真空中做的，而是在多个可行选项之间比较。",
+      "只要存在{alternative}在{criterion}上更优，你的‘最佳方案’就站不住。"
+    ],
+    "counter_move_risk": [
+      "对方可能要求你完整承担替代方案论证责任",
+      "对方可能说辩题不要求最优，只要求可取"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": true,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果辩题标准不是最优选择，这张卡收益有限",
+      "你需要至少提供一个可信替代项，不能只空泛说还有别的办法"
+    ],
+    "success_signal": [
+      "对方被迫与其他方案进行比较",
+      "其结论从‘最好’退为‘一种可选方案’",
+      "听众开始在相对选择框架下评估"
+    ],
+    "tags": ["policy", "alternative", "comparison", "challenge"]
+  },
+  {
+    "strategy_id": "SUMMARIZE_UNMET_BURDEN",
+    "name": "总结未完成举证",
+    "stage": ["concluding"],
+    "function": "summarize",
+    "scheme_type": "dialogue_rule",
+    "target_component": ["burden", "claim", "warrant"],
+    "goal": "在总结阶段将对方未回答的关键质询、未补齐的证据链和未完成的举证责任集中收束为败点。",
+    "applicable_when": [
+      "结辩阶段需要压缩交锋结果",
+      "对方在多个关键点上未正面回应"
+    ],
+    "not_applicable_when": [
+      "交锋记录不清晰、未形成明确 clash",
+      "你方自己同样存在大量未回应漏洞"
+    ],
+    "triggers": [
+      "最后总结一下",
+      "回到今天这场辩论的核心",
+      "对方始终没有回答"
+    ],
+    "critical_questions": [
+      "对方提出的核心主张由谁承担证明责任？",
+      "对方是否回应了关键质询？",
+      "哪一条前提、机制或比较仍然没有被证明？"
+    ],
+    "execution_steps": [
+      "回顾本场最核心的两到三条 clash",
+      "逐项指出对方未回应或回应不足之处",
+      "将零散问题整合成‘未完成举证’这一主轴",
+      "把裁判标准收束到谁完成了必要证明上"
+    ],
+    "language_pattern": [
+      "今天对方的问题不是没有说话，而是始终没有完成证明。",
+      "回到核心，他们至少有三步没有证明：{point_1}、{point_2}、{point_3}。",
+      "在这些关键链路都没补上的前提下，他们的结论不能成立。"
+    ],
+    "counter_move_risk": [
+      "对方可能在结辩中重新包装旧回应",
+      "对方可能反指你在选择性总结"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "none",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果前面没有把 clash 打清楚，结尾很难收",
+      "总结必须高度聚焦，不能重新铺开所有战线"
+    ],
+    "success_signal": [
+      "结辩结构清晰，败点集中",
+      "听众能够记住两到三条关键未证之处",
+      "对方只能重复而无法新增完成证明"
+    ],
+    "tags": ["conclusion", "burden", "summary", "clash"]
+  },
+  {
+    "strategy_id": "ADVANCE_CORE_CLAIM",
+    "name": "推进核心主张",
+    "stage": ["opening", "argumentation", "concluding"],
+    "function": "construct",
+    "scheme_type": "strategic_claim_building",
+    "target_component": ["claim", "warrant"],
+    "goal": "在回应对方之后，主动强化我方当前最核心的主张，使本轮不只是拆解对方，而是继续累积我方胜负判断所依赖的主轴论点。",
+    "applicable_when": [
+      "我方已有核心主张但在最近几轮中没有被清晰重申或推进",
+      "对方发言威胁有限，允许我方在简要回应后转入主动推进",
+      "当前争论已进入重复拆解阶段，需要重新让裁判记住我方主轴"
+    ],
+    "not_applicable_when": [
+      "对方本轮攻击已直接威胁我方核心立论，必须优先灭火",
+      "我方核心主张本身尚不清晰，缺乏可推进内容",
+      "当前轮次只适合极短回应，无法承担推进动作"
+    ],
+    "triggers": [
+      "对方重复旧点但没有实质推进",
+      "本轮回应后仍有时间或篇幅余量",
+      "裁判可能开始只记得双方反驳，忘记我方主张"
+    ],
+    "critical_questions": [
+      "我方这一题真正最希望裁判记住的核心主张是什么？",
+      "本轮推进这一主张能否改变后续争论重心？",
+      "推进后是否会迫使对方在下轮转而回应我方论点？"
+    ],
+    "execution_steps": [
+      "先用一句处理对方本轮核心发言",
+      "明确重申我方当前最关键的主张",
+      "补上一句说明该主张为什么比当前枝节争论更重要",
+      "如条件允许，将争论收束到该主张所决定的胜负标准上"
+    ],
+    "language_pattern": [
+      "你这点即便成立，也没有动到我方真正的核心：{core_claim}。",
+      "比起你现在强调的{their_point}，这题真正决定胜负的是{our_core_claim}。",
+      "我方一直在讲的重点不是{surface_issue}，而是{core_claim}。"
+    ],
+    "counter_move_risk": [
+      "对方可能指责你重复旧论点而非正面回应",
+      "如果推进内容过于抽象，裁判未必形成新记忆点"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "若回应部分过弱，直接转推进会显得回避对方攻击",
+      "若核心主张本身没有新表达，容易沦为机械重复"
+    ],
+    "success_signal": [
+      "裁判或对方开始围绕我方核心主张作回应",
+      "后续交锋焦点回到我方定义的主轴问题",
+      "我方论点在多轮中形成持续累积感"
+    ],
+    "tags": ["advance", "core-claim", "construct", "agenda"]
+  },
+  {
+    "strategy_id": "REFOCUS_TO_STRONGEST_CLASH",
+    "name": "拉回最强主战场",
+    "stage": ["argumentation", "concluding"],
+    "function": "frame",
+    "scheme_type": "strategic_refocusing",
+    "target_component": ["dialogue_move", "claim", "warrant"],
+    "goal": "当对方把讨论带向枝节、个案或对其更有利的次级战场时，主动将争论拉回我方最有优势、最影响裁判判断的核心冲突点。",
+    "applicable_when": [
+      "对方试图通过细节争执分散主战场",
+      "当前讨论偏离最关键冲突点",
+      "我方在某一核心冲突点上明显更有优势"
+    ],
+    "not_applicable_when": [
+      "对方刚刚提出的新点本身已经成为决定性主战场",
+      "我方尚未识别出真正更强的主战场",
+      "频繁拉回会造成明显回避当前攻击的印象"
+    ],
+    "triggers": [
+      "对方不断举边缘例子",
+      "争论陷入局部定义或个别案例纠缠",
+      "本轮剩余篇幅有限，需要集中火力"
+    ],
+    "critical_questions": [
+      "当前最影响裁判判断的冲突到底是什么？",
+      "对方现在带去的战场是不是对其更有利的次战场？",
+      "拉回主战场后，我方优势是否更容易被看见？"
+    ],
+    "execution_steps": [
+      "简短指出对方当前点位于枝节或局部层面",
+      "明确提出真正关键的主战场",
+      "说明为什么该主战场比当前枝节更决定胜负",
+      "将后续讨论锚定在该核心冲突上"
+    ],
+    "language_pattern": [
+      "你现在讲的是枝节问题，但这题真正的主战场是{main_clash}。",
+      "即便围绕{side_issue}继续说很多，也改变不了核心冲突在{main_clash}。",
+      "我们不要被带到次要例子里，真正决定这题的是{main_clash}。"
+    ],
+    "counter_move_risk": [
+      "对方可能指责你回避其具体质疑",
+      "若主战场判断错误，会让你主动放弃有利局部"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果没有先简短回应当前点，直接拉回会显得跳脱",
+      "若拉回的主战场未被裁判接受，会失去效果"
+    ],
+    "success_signal": [
+      "对方被迫回到我方指定的主冲突",
+      "裁判开始用该主战场理解双方优劣",
+      "局部纠缠明显减少"
+    ],
+    "tags": ["advance", "frame", "main-clash", "control"]
+  },
+  {
+    "strategy_id": "FORCE_UNANSWERED_QUESTION",
+    "name": "压出未回答问题",
+    "stage": ["argumentation", "concluding"],
+    "function": "challenge",
+    "scheme_type": "burden_escalation",
+    "target_component": ["burden", "rebuttal", "dialogue_move"],
+    "goal": "明确指出对方尚未回答的关键问题，并将其提升为下一轮必须承担的证明责任，从而主动设置后续议程。",
+    "applicable_when": [
+      "对方持续回避某个关键追问",
+      "某个未回答问题直接关系到其结论能否成立",
+      "我方希望通过一个集中问题给对方施加下轮压力"
+    ],
+    "not_applicable_when": [
+      "该问题其实是边缘问题，不影响主结论",
+      "对方已经给出过较明确回答",
+      "当前轮次更需要先修复我方漏洞"
+    ],
+    "triggers": [
+      "对方绕开关键追问",
+      "对方反复回到结论但不补关键中间论证",
+      "对方不断转移话题"
+    ],
+    "critical_questions": [
+      "对方到现在究竟没有回答哪一个最关键问题？",
+      "这个问题是否足以影响其论证闭环？",
+      "把它明确点出来，能否改变下轮议程？"
+    ],
+    "execution_steps": [
+      "指出对方虽然重复了结论，但没有回答关键问题",
+      "用一句话压缩出该未回答问题",
+      "说明该问题为何是其结论成立的必要条件",
+      "将其转化为对方下一轮无法绕开的举证压力"
+    ],
+    "language_pattern": [
+      "你说了很多，但到现在没有回答一个关键问题：{unanswered_question}。",
+      "只要这个问题不回答，你的结论就缺少关键一环。",
+      "所以下一轮请你正面说明：{unanswered_question}。"
+    ],
+    "counter_move_risk": [
+      "对方可能声称自己已经间接回答",
+      "对方可能反过来抛出新的追问转移焦点"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果问题压得不够关键，会显得像程序性追问",
+      "若表述过长，会削弱压力感"
+    ],
+    "success_signal": [
+      "对方下一轮被迫直接回答该问题",
+      "评委或听众意识到对方论证存在未补环节",
+      "后续讨论围绕该问题集中展开"
+    ],
+    "tags": ["advance", "burden", "question-pressure", "agenda"]
+  },
+  {
+    "strategy_id": "SHIFT_TO_JUDGE_PRIORITY",
+    "name": "切换到裁判优先标准",
+    "stage": ["opening", "argumentation", "concluding"],
+    "function": "frame",
+    "scheme_type": "comparative_evaluation",
+    "target_component": ["warrant", "claim", "dialogue_move"],
+    "goal": "主动提出并强化一个更适合裁判决策的优先评价标准，使对方当前强调的局部利益、便利性或表面效果被降级处理。",
+    "applicable_when": [
+      "对方在某个局部标准上暂时占优，但该标准并非最应优先考虑",
+      "我方在更高位阶的评价标准上更有优势",
+      "争论需要从细节拉回到最终判断逻辑"
+    ],
+    "not_applicable_when": [
+      "题目或规则已明确唯一标准且无法合理重构",
+      "我方尚未准备好支撑替代优先标准",
+      "当前轮次必须先处理具体事实争议"
+    ],
+    "triggers": [
+      "对方反复强调效率、便利、成本、短期收益",
+      "争论停留在次级价值层面",
+      "需要把裁判注意力拉向更高权重的判断标准"
+    ],
+    "critical_questions": [
+      "裁判最终应该优先看什么，而不是次要看什么？",
+      "对方依赖的标准是否只是局部有利标准？",
+      "如果改用更高优先级标准，双方胜负会如何变化？"
+    ],
+    "execution_steps": [
+      "承认对方当前点可能在局部维度上有一定成立空间",
+      "明确指出该维度不是最终优先标准",
+      "提出我方更高位阶的评价标准",
+      "说明在该标准下，判断应转向我方优势"
+    ],
+    "language_pattern": [
+      "这题不能只看{local_criterion}，更要看{higher_criterion}。",
+      "如果把判断标准放回{higher_criterion}，你前面的优势就不是决定性的。"
+    ],
+    "counter_move_risk": [
+      "对方可能质疑你凭什么提升该标准优先级",
+      "对方可能尝试把两个标准并列化以减弱你的优势"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": true,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果没有说明优先级依据，会显得主观重设规则",
+      "若裁判不接受标准升级，你的推进会失效"
+    ],
+    "success_signal": [
+      "裁判开始按我方提出的优先标准比较双方",
+      "对方不得不解释为何其标准应更重要",
+      "局部优势被重新降级为非决定性因素"
+    ],
+    "tags": ["advance", "judge", "priority", "frame", "comparison"]
+  },
+  {
+    "strategy_id": "EXTEND_OUR_IMPACT",
+    "name": "扩展我方影响",
+    "stage": ["argumentation", "concluding"],
+    "function": "construct",
+    "scheme_type": "impact_extension",
+    "target_component": ["claim", "warrant", "backing"],
+    "goal": "在我方某一核心论点已初步成立后，进一步说明其影响范围、严重性、长期性或制度含义，使其在比较中占据更大权重。",
+    "applicable_when": [
+      "我方已有一个相对稳固的核心点，但其影响尚未被充分展开",
+      "对方在局部事实上争执，但忽略了我方论点的更大后果",
+      "当前进入影响比较阶段，需要提升我方论点分量"
+    ],
+    "not_applicable_when": [
+      "我方核心点本身还未立住",
+      "当前争论仍停留在基础事实真假层面",
+      "预算过短，不适合展开影响层"
+    ],
+    "triggers": [
+      "对方只盯住局部效果",
+      "我方已有被认可的前提或中间结论",
+      "需要把我方点从‘成立’推进到‘更重要’"
+    ],
+    "critical_questions": [
+      "我方这个点的更大影响是什么？",
+      "它是短期问题还是长期/结构性问题？",
+      "为什么这一影响比对方强调的收益更值得裁判优先考虑？"
+    ],
+    "execution_steps": [
+      "先确认我方已有的基础点",
+      "把该点向更大范围、更长期或更高风险后果展开",
+      "说明这些后果如何影响最终判断",
+      "与对方局部收益形成权重比较"
+    ],
+    "language_pattern": [
+      "我方这点的关键不只在于{immediate_effect}，更在于它会进一步导致{broader_impact}。",
+      "你现在看到的是局部收益，但我方指出的是更长期、更结构性的影响：{broader_impact}。",
+      "一旦把影响范围放大到{broader_scope}，我方这一点的重要性明显更高。"
+    ],
+    "counter_move_risk": [
+      "对方可能质疑你在夸大后果",
+      "对方可能要求你补充更具体的影响链条"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "如果扩展链条过长，会显得推断过度",
+      "若没有比较权重，容易变成空泛放大"
+    ],
+    "success_signal": [
+      "评委开始把我方论点视为更高权重影响",
+      "对方被迫回应我方影响层而不只是基础层",
+      "我方优势从‘有道理’转为‘更关键’"
+    ],
+    "tags": ["advance", "impact", "construct", "weighing"]
+  },
+  {
+    "strategy_id": "BUILD_POSITIVE_ALTERNATIVE",
+    "name": "建立正面替代路径",
+    "stage": ["argumentation", "concluding"],
+    "function": "construct",
+    "scheme_type": "practical_alternative",
+    "target_component": ["claim", "warrant", "rebuttal"],
+    "goal": "不只是批评对方方案或主张存在问题，还主动提出一个更合理、更可行或更符合题目目标的替代路径，从而提升我方建设性与可判性。",
+    "applicable_when": [
+      "对方方案存在明显缺陷，但我方不能只停留在否定层面",
+      "题目涉及政策、制度、实践路径比较",
+      "我方已有可以简要说明的替代方案或替代解释"
+    ],
+    "not_applicable_when": [
+      "我方没有准备任何可自洽替代路径",
+      "当前轮次篇幅极短，只够完成关键回应",
+      "题目纯属事实判断，不适合讨论替代方案"
+    ],
+    "triggers": [
+      "对方声称只有其方案可行",
+      "对方把问题设置成非此即彼",
+      "评委需要看到我方不仅会批评，也有可行路径"
+    ],
+    "critical_questions": [
+      "除了否定对方之外，我方能提出什么更好的路径？",
+      "该替代方案是否更符合题目真正目标？",
+      "它能否减少对方方案带来的关键代价？"
+    ],
+    "execution_steps": [
+      "简要指出对方方案的主要不足",
+      "提出我方替代路径或替代解释",
+      "说明该替代路径如何保留收益并降低代价",
+      "将比较收束为‘不是只能在你那条路里选择’"
+    ],
+    "language_pattern": [
+      "问题不在于只能接受{their_option}，而在于还有更合理的路径：{our_alternative}。",
+      "即便我们承认你想解决{target_problem}，也不代表只能靠{their_option}，因为{our_alternative}同样能处理，而且代价更低。",
+      "所以这题不是‘有没有解决方案’，而是哪条路径更值得选择。"
+    ],
+    "counter_move_risk": [
+      "对方可能要求你细化替代方案的可行性",
+      "对方可能攻击替代方案不够完整"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": true,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "若替代方案过粗糙，容易被反打为纸上谈兵",
+      "若展开过多，会分散原本对对方的打击力度"
+    ],
+    "success_signal": [
+      "裁判意识到不是只能在对方方案中二选一",
+      "对方被迫同时为自身方案优于替代方案辩护",
+      "我方从单纯否定者变为更有建设性的提出者"
+    ],
+    "tags": ["advance", "alternative", "construct", "policy"]
+  },
+  {
+    "strategy_id": "FORCE_DILEMMA",
+    "name": "制造两难压力",
+    "stage": ["argumentation", "concluding"],
+    "function": "challenge",
+    "scheme_type": "dilemma_argument",
+    "target_component": ["claim", "warrant", "rebuttal"],
+    "goal": "将对方立场压缩为两个主要选项，并指出无论对方接受哪一个，都将付出明显代价或削弱其原先结论，从而制造高压回应环境。",
+    "applicable_when": [
+      "对方立场内部存在两种不完全兼容的解释路径",
+      "对方想同时保留两个互相张力很大的优点",
+      "我方可以通过压缩选项来暴露其取舍成本"
+    ],
+    "not_applicable_when": [
+      "对方立场其实有较丰富的第三路径，无法合理压成两难",
+      "你构造的两难过于人为，缺乏说服力",
+      "当前篇幅不足以清楚说明两难结构"
+    ],
+    "triggers": [
+      "对方既想主张A，又不愿承担B后果",
+      "对方在不同回合中依赖两个彼此紧张的前提",
+      "对方试图保持模糊以避免明确取舍"
+    ],
+    "critical_questions": [
+      "对方当前立场可以被压缩成哪两个关键选项？",
+      "这两个选项各自的代价是什么？",
+      "为什么无论选哪边，对方原结论都会受损？"
+    ],
+    "execution_steps": [
+      "识别对方立场中的核心张力",
+      "将其压缩成两个主要选项",
+      "分别指出每个选项对其原结论造成的代价",
+      "要求对方明确选择或解释如何同时避免两边代价"
+    ],
+    "language_pattern": [
+      "你现在其实只有两种说法：要么{option_a}，要么{option_b}。",
+      "如果你选{option_a}，你就要承担{cost_a}；如果你选{option_b}，那你前⾯的{claim_loss}又站不住。",
+      "所以你不是没有回答，而是无论怎么回答都会削弱原来的结论。"
+    ],
+    "counter_move_risk": [
+      "对方可能提出第三路径打破两难",
+      "对方可能指责你过度简化其立场"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": true,
+      "need_source_check": false
+    },
+    "risks": [
+      "两难构造若不自然，会显得诡辩",
+      "若对方轻易给出第三选项，你会失去压力优势"
+    ],
+    "success_signal": [
+      "对方被迫在两个不理想选项中择一回应",
+      "其回应开始暴露内部取舍成本",
+      "裁判意识到对方立场并非同时满足所有优点"
+    ],
+    "tags": ["advance", "dilemma", "pressure", "challenge"]
+  },
+  {
+    "strategy_id": "PROVE_CHAIN_STEP",
+    "name": "逐环证明并追问",
+    "stage": ["argumentation", "concluding"],
+    "function": "construct",
+    "scheme_type": "logic_chain_advancement",
+    "target_component": ["claim", "warrant", "inference", "dialogue_move"],
+    "goal": "围绕当前激活论点的单一链环给出新增证明，并抛出可核验问题，迫使对方在同一环上回应。",
+    "applicable_when": [
+      "本轮存在 active_argument_chain_step 且可继续推进",
+      "对方威胁不高或回应义务已被满足",
+      "需要把争论固定在我方链条的当前关键环节"
+    ],
+    "not_applicable_when": [
+      "对方本轮攻击强度高且必须完整防守",
+      "当前轮次没有可识别的 active_argument_chain_step",
+      "同一环在本轮已被充分展开，不宜重复"
+    ],
+    "triggers": [
+      "对方绕开我方刚推进的机制环节",
+      "对方只否定结论但不接中间推理",
+      "需要把回合节奏拉回我方主链条"
+    ],
+    "critical_questions": [
+      "本轮要推进的具体链环是什么？",
+      "这一环新增证明的最短表达是什么？",
+      "我该用哪个问题迫使对方在这一环表态？"
+    ],
+    "execution_steps": [
+      "点明当前只推进一个链环",
+      "给出该环新增理由、机制或比较",
+      "抛出一个对方无法绕开的短问题",
+      "用软收束固定该环目前结论状态"
+    ],
+    "language_pattern": [
+      "我这轮只推进这一环：{chain_step_assertion}。",
+      "如果你不同意，就请你直接回答：{focused_question}？",
+      "你这点现在还没落地，所以我们先把结论停在这里。"
+    ],
+    "counter_move_risk": [
+      "对方可能指责你在重复单一点位",
+      "对方可能改打旁支以转移焦点"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "若新增证明不足，会被看成机械追问",
+      "问题过长会削弱现场压迫感"
+    ],
+    "success_signal": [
+      "对方被迫回应同一链环而非跳点",
+      "我方本轮形成清晰新增论证增量",
+      "下一轮可依据回应结果决定继续推进或软收束"
+    ],
+    "tags": ["advance", "logic-chain", "question-pressure", "construct"]
+  },
+  {
+    "strategy_id": "RESPOND_THEN_ADVANCE",
+    "name": "回应后转推进",
+    "stage": ["argumentation", "concluding"],
+    "function": "rebut",
+    "scheme_type": "hybrid_turn_management",
+    "target_component": ["rebuttal", "dialogue_move", "claim"],
+    "goal": "先用最小成本处理对方本轮攻击，再立刻转入我方主动推进动作，避免整轮都被对方节奏牵着走。",
+    "applicable_when": [
+      "对方本轮攻击需要回应，但威胁不足以占满整个回合",
+      "我方希望在自由辩中兼顾回应与主动推进",
+      "本轮既不能完全跳过对方，也不能只停留在反驳"
+    ],
+    "not_applicable_when": [
+      "对方攻击强度极高，必须完整防守",
+      "当前没有明确的推进目标",
+      "篇幅极短，只够完成最低限度回应"
+    ],
+    "triggers": [
+      "对方提出一个可短处理的质疑",
+      "我方当前更需要争取回合主导权",
+      "如果只回应将继续被带节奏"
+    ],
+    "critical_questions": [
+      "对方这一点能否用最少句子处理？",
+      "我方本轮最值得顺势推进的点是什么？",
+      "怎样保证推进动作不会被看作硬切换？"
+    ],
+    "execution_steps": [
+      "先用一句或两句直接回应对方核心质疑",
+      "明确指出其攻击并未触及我方真正优势",
+      "顺势转入我方本轮主动推进点",
+      "在结尾给对方留下下轮必须处理的压力"
+    ],
+    "language_pattern": [
+      "你这点我简短回应：{brief_response}。但更关键的是，{advance_point}。",
+      "即便按你的说法，真正决定这题的仍然是{advance_point}。",
+      "所以我回应完这一点以后，问题还是回到{advance_point}。"
+    ],
+    "counter_move_risk": [
+      "对方可能指责你回应不足就转移话题",
+      "如果推进衔接不自然，会显得机械"
+    ],
+    "evidence_requirement": {
+      "need_counterexample": false,
+      "need_alternative_explanation": false,
+      "need_empirical_support": "preferred",
+      "need_definition": false,
+      "need_comparison_case": false,
+      "need_source_check": false
+    },
+    "risks": [
+      "若前半段回应过弱，会削弱后半段推进正当性",
+      "若推进点不够强，会变成形式上的‘转进攻’"
+    ],
+    "success_signal": [
+      "本轮既完成回应又成功引出我方新压力点",
+      "对方下轮不得不同时处理回应残留与我方推进点",
+      "我方在自由辩中不再只跟着对方问题走"
+    ],
+    "tags": ["advance", "hybrid", "rebut", "turn-control"]
+  }
+
+]

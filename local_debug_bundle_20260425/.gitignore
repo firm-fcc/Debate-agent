@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+integrated_debate_app/runtime/
+web/node_modules/
+web/dist/
+web/.npm-cache/

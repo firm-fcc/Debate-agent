@@ -1,0 +1,30 @@
+﻿{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ClosingInput",
+  "type": "object",
+  "required": [
+    "mode",
+    "session_id",
+    "closing_task",
+    "topic_assets",
+    "opening_assets",
+    "debate_process_assets"
+  ],
+  "properties": {
+    "mode": {"type": "string"},
+    "session_id": {"type": "string"},
+    "closing_task": {
+      "type": "object",
+      "required": ["side", "target_length", "tone", "constraints"],
+      "properties": {
+        "side": {"type": "string", "enum": ["pro", "con"]},
+        "target_length": {"type": "integer", "minimum": 1},
+        "tone": {"type": "string"},
+        "constraints": {"type": "object"}
+      }
+    },
+    "topic_assets": {"type": "object"},
+    "opening_assets": {"type": "object"},
+    "debate_process_assets": {"type": "object"}
+  }
+}

@@ -1,0 +1,73 @@
+.selector {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.stageCard {
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid rgba(18, 32, 51, 0.08);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-secondary);
+  text-align: left;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.stageCard:hover {
+  transform: translateY(-1px);
+}
+
+.stageCardActive {
+  border-color: rgba(234, 109, 47, 0.3);
+  background:
+    linear-gradient(140deg, rgba(255, 248, 242, 0.96), rgba(255, 238, 227, 0.88)),
+    #fff;
+  color: var(--navy);
+  box-shadow: 0 16px 30px rgba(234, 109, 47, 0.12);
+}
+
+.order {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: rgba(18, 32, 51, 0.06);
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-weight: 700;
+  color: inherit;
+}
+
+.stageCardActive .order {
+  background: rgba(234, 109, 47, 0.12);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.content strong {
+  font-size: 1rem;
+}
+
+.content span {
+  font-size: 0.86rem;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 840px) {
+  .selector {
+    grid-template-columns: 1fr;
+  }
+}

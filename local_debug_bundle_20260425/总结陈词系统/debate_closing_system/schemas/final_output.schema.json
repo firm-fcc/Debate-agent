@@ -1,0 +1,16 @@
+﻿{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ClosingOutput",
+  "type": "object",
+  "required": ["final_output"],
+  "properties": {
+    "final_output": {
+      "type": "object",
+      "required": ["closing_speech_result", "closing_diagnostics"],
+      "properties": {
+        "closing_speech_result": {"type": "object"},
+        "closing_diagnostics": {"type": "object"}
+      }
+    }
+  }
+}

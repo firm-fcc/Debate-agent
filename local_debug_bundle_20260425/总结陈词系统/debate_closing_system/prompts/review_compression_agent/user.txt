@@ -1,0 +1,23 @@
+﻿请基于以下输入完成终稿审校压缩，只输出合法 JSON：
+{{payload_json}}
+
+输出格式（严格遵守，字段可为空但不可缺失）：
+{
+  "status": "success",
+  "summary": "",
+  "closing_final": {
+    "title": "总结陈词",
+    "speech_text": "",
+    "estimated_time_sec": 0,
+    "word_count": 0,
+    "focus_points_count": 0,
+    "judge_friendly_score": 0.0,
+    "repetition_risk": "LOW",
+    "off_record_risk": "LOW",
+    "missing_key_clashes": [],
+    "revision_notes": [],
+    "final_punchline": ""
+  }
+}
+
+注意：必须保留清晰结尾；speech_text 不可空。

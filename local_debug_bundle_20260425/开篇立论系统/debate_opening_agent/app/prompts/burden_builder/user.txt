@@ -1,0 +1,13 @@
+请根据输入完成立场建模，输出 StanceModel 对象。
+
+要求：
+1. 明确 side_position。
+2. 给出 burden_of_proof（本方必须证明）。
+3. 给出 unnecessary_burdens（本方不必证明）。
+4. 给出 strategic_focus（策略重点）。
+5. 给出 major_risks（主要风险）。
+6. 必须使用中文内容。
+
+输入 JSON：
+{{INPUT_JSON}}
+

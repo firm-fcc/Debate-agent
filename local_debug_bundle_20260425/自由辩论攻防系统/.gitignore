@@ -1,0 +1,6 @@
+﻿# Local secrets
+config.local.json
+
+# Python caches
+__pycache__/
+*.pyc

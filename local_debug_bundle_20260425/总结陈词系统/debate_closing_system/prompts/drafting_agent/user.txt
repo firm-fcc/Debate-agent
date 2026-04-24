@@ -1,0 +1,27 @@
+﻿请基于以下输入生成总结陈词初稿，只输出合法 JSON：
+{{payload_json}}
+
+输出格式（严格遵守，字段可为空但不可缺失）：
+{
+  "status": "success",
+  "summary": "",
+  "closing_draft": {
+    "title": "总结陈词",
+    "speech_text": "",
+    "structure_labels": [
+      "opening_frame",
+      "main_clash_resolution",
+      "secondary_comparison",
+      "final_weighing_and_close"
+    ],
+    "estimated_time_sec": 0,
+    "estimated_word_count": 0,
+    "main_claims_used": [],
+    "opponent_points_addressed": [],
+    "battlefield_reframing_sentence": "",
+    "narrative_spine": "",
+    "final_punchline": ""
+  }
+}
+
+注意：speech_text 必须是可口头表达的连贯文本，不可空。

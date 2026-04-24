@@ -1,0 +1,10 @@
+{
+  "ARK_API_KEY": "your_ark_api_key",
+  "ARK_BASE_URL": "https://ark.cn-beijing.volces.com/api/v3",
+  "ARK_MODEL": "doubao-seed-2-0-lite-260215",
+  "ARK_TEMPERATURE": 0.7,
+  "ARK_TOP_P": 1.0,
+  "ARK_MAX_TOKENS": 2000,
+  "ARK_TIMEOUT": 120,
+  "DASHSCOPE_API_KEY": "your_dashscope_api_key"
+}

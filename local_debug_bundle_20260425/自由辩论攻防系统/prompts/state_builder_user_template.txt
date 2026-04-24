@@ -1,0 +1,33 @@
+﻿请根据以下辩论信息提取结构化状态。
+
+辩题：{topic}
+我方立场：{side}
+当前轮次：{round_index}
+辩论阶段：{debate_format}
+历史对话：
+
+{history}
+
+我方上一轮发言：
+
+{self_last_utterance}
+
+对方本轮发言：
+
+{opponent_utterance}
+
+请按以下 JSON 格式输出：
+{
+  "self_main_claims": [],
+  "opponent_main_claims": [],
+  "resolved_issues": [],
+  "unresolved_issues": [],
+  "judge_criteria": [],
+  "self_vulnerabilities": [],
+  "opponent_vulnerabilities": [],
+  "repeated_points": [],
+  "missed_attacks": [],
+  "recent_strategies": []
+}
+
+

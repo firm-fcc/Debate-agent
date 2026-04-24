@@ -1,0 +1,48 @@
+﻿请根据以下输入制定本轮回应计划。
+
+DebateState:
+{debate_state}
+
+SituationAnalysis:
+{situation_analysis}
+
+TurnActionDecision:
+{turn_action_decision}
+
+ResponseBudget:
+{response_budget}
+
+StrategyDecision:
+{strategy_decision}
+
+SelectedStrategyCards:
+{selected_strategy_cards}
+
+EvidencePack:
+{evidence_pack}
+
+硬要求：
+- 必须读取 debate_state.active_argument_id / active_argument_payload / active_argument_chain_step。
+- 推进动作要沿着该论点逻辑链（claim→warrant→mechanism→example→rebuttal）给出本轮新增增量。
+- 若 direct_answer_required=true，direct_response 必须先正面回答 must_answer_items。
+- 若存在两轮未答问题，允许直接收束为实质结论，但必须用自然辩手口吻。
+- advancement_move 或 burden_push 至少包含一个可追问的问题句（? 或 ？）。
+- 若策略卡 evidence_requirement 需要证据，必须选择 evidence_to_use（1-2条）并生成 evidence_line。
+
+请按以下 JSON 输出：
+{
+  "opening_move": "",
+  "direct_response": "",
+  "target_points": [],
+  "advancement_move": "",
+  "burden_push": "",
+  "judge_frame_shift": "",
+  "rebuttal_structure": [],
+  "closing_move": "",
+  "avoid": [],
+  "response_track": [],
+  "advancement_track": [],
+  "advancement_assertion": "",
+  "evidence_to_use": [],
+  "evidence_line": ""
+}
