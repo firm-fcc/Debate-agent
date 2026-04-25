@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import cgi
 import json
 import mimetypes
 import os
@@ -10,6 +9,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
+
+try:
+    import cgi
+except ModuleNotFoundError:
+    try:
+        import legacy_cgi as cgi
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError(
+            "缺少 cgi 兼容模块。Python 3.13+ 请先安装 legacy-cgi，或使用 local_debug_bundle_20260425/.venv 中的解释器启动后端。"
+        ) from exc
 
 from .config import RUNTIME_DIR, VIDEOS_DIR, ensure_runtime_dirs
 from .orchestrator import (

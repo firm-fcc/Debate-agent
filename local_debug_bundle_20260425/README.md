@@ -38,7 +38,7 @@ It is intended for collaborators who need to run the frontend and backend locall
 ```powershell
 cd local_debug_bundle_20260425
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+\.venv\Scripts\Activate.ps1
 pip install -r requirements-local-debug.txt
 pip install -r 开篇立论系统\debate_opening_agent\requirements.txt
 pip install -r 战术分析模块\requirements.txt
@@ -68,7 +68,7 @@ cmd /c npm.cmd install
 From the bundle root:
 
 ```powershell
-python -u run_debate_showcase.py --host 127.0.0.1 --port 8780
+.\.venv\Scripts\python.exe -u run_debate_showcase.py --host 127.0.0.1 --port 8780
 ```
 
 ### 5. Start frontend
@@ -91,3 +91,4 @@ http://127.0.0.1:5173/
 - Frontend proxies `/api`, `/media`, and `/avatar-assets` to `http://127.0.0.1:8780`.
 - If audio transcription fails for uploaded `webm`, install `ffmpeg`.
 - The default TTS voice in this bundle is the male voice `Ethan`.
+- If you use Python 3.13+, install `legacy-cgi` or always launch the backend via `.\.venv\Scripts\python.exe`.

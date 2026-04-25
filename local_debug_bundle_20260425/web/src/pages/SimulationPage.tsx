@@ -1488,23 +1488,23 @@ export function SimulationPage() {
         Boolean(audioElement && Number.isFinite(audioElement.duration) && audioElement.duration > 0);
       const audioDurationMs = hasAudioDuration ? (audioElement?.duration ?? 0) * 1000 : 0;
       const elapsedMs = Date.now() - currentStream.startedAt;
+      const fallbackDurationMs = Math.max(currentStream.durationMs, audioDurationMs, 1200);
+      const fallbackProgress = Math.min(1, elapsedMs / fallbackDurationMs);
+      const fallbackPointer = Math.floor(currentStream.fullText.length * fallbackProgress);
 
       let nextPointer = currentStream.pointer;
 
       if (hasAudioDuration && audioElement) {
         const audioProgress = Math.min(1, Math.max(0, audioElement.currentTime / audioElement.duration));
         const audioPointer = Math.floor(currentStream.fullText.length * audioProgress);
-        nextPointer = Math.max(currentStream.pointer, audioPointer);
+        nextPointer = Math.max(currentStream.pointer, audioPointer, fallbackPointer);
 
         if (audioElement.currentTime > 0 && nextPointer === 0) {
           nextPointer = 1;
         }
       } else {
-        const syncDurationMs = Math.max(currentStream.durationMs, 1200);
-        const progress = Math.min(1, elapsedMs / syncDurationMs);
-        const syncedPointer = Math.floor(currentStream.fullText.length * progress);
         nextPointer = Math.min(
-          Math.max(currentStream.pointer + currentStream.stepSize, syncedPointer),
+          Math.max(currentStream.pointer + currentStream.stepSize, fallbackPointer),
           currentStream.fullText.length
         );
       }
@@ -1870,11 +1870,11 @@ export function SimulationPage() {
   const isFreeDebate = session?.phase === 'freeDebate';
   const liveUserTranscript = isUserTurn
     ? transcriptSnapshot.trim() ||
-      (backendTranscriptionState === 'recording'
-        ? '正在录音，本轮结束后将自动上传并转写...'
-        : backendTranscriptionState === 'transcribing'
-          ? '正在上传音频并执行后端转写...'
-          : '')
+    (backendTranscriptionState === 'recording'
+      ? '正在录音，本轮结束后将自动上传并转写...'
+      : backendTranscriptionState === 'transcribing'
+        ? '正在上传音频并执行后端转写...'
+        : '')
     : '';
   const displayMicRuntimeState =
     backendTranscriptionState === 'recording'
@@ -1921,9 +1921,9 @@ export function SimulationPage() {
     backendTranscriptionState === 'idle';
   const showAgentRetry = session
     ? session.activeOwner === 'agent' &&
-      pauseState === 'none' &&
-      Boolean(runtimeError) &&
-      (agentRetryCountsRef.current[session.turnIndex] ?? 0) >= AGENT_RETRY_LIMIT
+    pauseState === 'none' &&
+    Boolean(runtimeError) &&
+    (agentRetryCountsRef.current[session.turnIndex] ?? 0) >= AGENT_RETRY_LIMIT
     : false;
   const shouldShowAvatarVideo = Boolean(session);
   const avatarWarningText = avatarMediaError || activeAgentMedia?.warnings?.[0] || '';
