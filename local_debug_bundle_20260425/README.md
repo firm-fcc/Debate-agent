@@ -60,7 +60,7 @@ Optional:
 
 ```powershell
 cd web
-cmd /c npm.cmd install
+pnpm install
 ```
 
 ### 4. Start backend
