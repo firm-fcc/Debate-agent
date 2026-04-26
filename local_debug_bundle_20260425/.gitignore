@@ -7,3 +7,5 @@ integrated_debate_app/runtime/
 web/node_modules/
 web/dist/
 web/.npm-cache/
+战术分析模块/model_config.json
+总结陈词系统/model_config.json
