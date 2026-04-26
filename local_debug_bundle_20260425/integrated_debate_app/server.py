@@ -28,7 +28,7 @@ from .orchestrator import (
     run_free_debate_turn_package,
     transcribe_uploaded_audio_package,
 )
-from .report_analysis import generate_report_analysis
+from .report_analysis import generate_report_analysis, generate_report_debug
 
 
 class DebateShowcaseHandler(BaseHTTPRequestHandler):
@@ -87,6 +87,9 @@ class DebateShowcaseHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/report-analysis":
                 self._handle_report_analysis()
+                return
+            if path == "/api/report-debug":
+                self._handle_report_debug()
                 return
             self._send_json({"ok": False, "error": "Not found"}, status=404)
         except Exception as exc:
@@ -203,6 +206,11 @@ class DebateShowcaseHandler(BaseHTTPRequestHandler):
     def _handle_report_analysis(self) -> None:
         payload = self._read_json_body()
         result = generate_report_analysis(payload)
+        self._send_json(result)
+
+    def _handle_report_debug(self) -> None:
+        payload = self._read_json_body()
+        result = generate_report_debug(payload)
         self._send_json(result)
 
     def _read_json_body(self) -> dict[str, Any]:

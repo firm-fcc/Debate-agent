@@ -87,7 +87,107 @@ export interface ReportScoreDimension {
   label: string;
   userScore: number;
   agentScore: number;
+  userExplanation?: string;
+  agentExplanation?: string;
   insight: string;
+}
+
+export interface ReportWinnerTag {
+  side: DebateSide;
+  label: string;
+  text: string;
+}
+
+export interface ReportClashSectionItem {
+  topic: string;
+  pro: string;
+  con: string;
+}
+
+export interface ReportClashSection {
+  id: string;
+  title: string;
+  items: ReportClashSectionItem[];
+}
+
+export interface ReportCoreClaimItem {
+  id: string;
+  side: DebateSide;
+  sideLabel: string;
+  stage: DebateStage;
+  stageLabel: string;
+  claim: string;
+}
+
+export interface ReportStylePortrait {
+  title: string;
+  description: string;
+}
+
+export interface ReportDimensionSummaryItem {
+  label: string;
+  side: DebateSide;
+  sideLabel: string;
+  name: string;
+  score: number;
+  explanation: string;
+}
+
+export interface ReportLargestGapSummary {
+  label: string;
+  name: string;
+  userScore: number;
+  agentScore: number;
+  gap: number;
+  explanation: string;
+}
+
+export interface ReportSixdimSummary {
+  userStrongest: ReportDimensionSummaryItem;
+  userNeedsImprovement: ReportDimensionSummaryItem;
+  agentStrongest: ReportDimensionSummaryItem;
+  agentNeedsImprovement: ReportDimensionSummaryItem;
+  largestGap: ReportLargestGapSummary;
+}
+
+export interface ReportStageSummaryCard {
+  id: string;
+  stage: 'opening' | 'free_debate' | 'closing';
+  label: string;
+  text: string;
+}
+
+export interface ReportKeyRoundReview {
+  id: string;
+  roundId: number;
+  stage: DebateStage;
+  stageLabel: string;
+  selectionReason: string;
+  proSpeech: string;
+  conSpeech: string;
+  analysis: string;
+}
+
+export interface ReportFinalSummaryAdvice {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export interface ReportFinalSummaryAnalysis {
+  fullSummary: string;
+  focusSide: string;
+  advice: ReportFinalSummaryAdvice[];
+}
+
+export interface ReportArtifacts {
+  outputDir: string;
+  inputFile: string;
+  modelConfigFile: string;
+  debugMode?: string;
+  sampleInputFile?: string;
+  sampleOutputDir?: string;
+  artifacts: Record<string, unknown>;
 }
 
 export interface ReportTimelineSegment {
@@ -127,6 +227,7 @@ export interface ReportStrategyMetric {
   label: string;
   userCount: number;
   agentCount: number;
+  usageDescription?: string;
   userSummary: string;
   agentSummary: string;
   combinationHint: string;
@@ -210,6 +311,15 @@ export interface DebateReport {
   turningPoints: ReportTurningPoint[];
   processMoments: ReportProcessMoment[];
   recommendations: string[];
+  winnerTag?: ReportWinnerTag;
+  reportClashSections?: ReportClashSection[];
+  reportCoreClaims?: ReportCoreClaimItem[];
+  stylePortrait?: ReportStylePortrait;
+  sixdimSummary?: ReportSixdimSummary;
+  stageSummaryCards?: ReportStageSummaryCard[];
+  keyRoundReviews?: ReportKeyRoundReview[];
+  finalSummaryAnalysis?: ReportFinalSummaryAnalysis;
+  artifacts?: ReportArtifacts;
   pdf: ReportPdfMeta;
 }
 

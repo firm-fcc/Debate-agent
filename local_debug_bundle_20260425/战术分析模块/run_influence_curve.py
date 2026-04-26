@@ -210,7 +210,10 @@ def postprocess(raw: dict[str, Any], source_rounds: list[dict[str, Any]]) -> dic
     for src in source_rounds:
         rid = int(src["round_id"])
         mr = by_id.get(rid, {})
-        stage = str(mr.get("stage", src["stage"])) or src["stage"]
+        # Keep round stage anchored to locally-built source rounds.
+        # The model occasionally hallucinates a middle round as closing,
+        # which breaks downstream labels like “第10轮 / 第11轮 / 总结”.
+        stage = str(src.get("stage", "unknown")).strip() or "unknown"
         impact = clamp_0_100(mr.get("round_impact_score", 50.0))
         sides_present = set(src.get("sides_present", []))
         dominant = normalize_side(mr.get("dominant_side", "unknown"))

@@ -94,8 +94,31 @@ def call_model_and_parse_json(
     )
 
     raw_output = resp.output_text
-    json_str = extract_json_block(raw_output)
-    parsed = json.loads(json_str)
+    try:
+        json_str = extract_json_block(raw_output)
+        parsed = json.loads(json_str)
+    except (json.JSONDecodeError, ValueError) as exc:
+        repair_system = (
+            "你是JSON修复器。"
+            "你会收到一段可能语法错误的JSON文本，请修复为严格合法JSON。"
+            "只输出JSON对象，不要输出任何解释。"
+        )
+        repair_user = (
+            "请修复下面这段JSON，使其可被 Python json.loads 解析，且尽量保持原始字段和值不变。\n\n"
+            f"原始错误：{str(exc)}\n\n"
+            "=== BROKEN_JSON_START ===\n"
+            f"{raw_output}\n"
+            "=== BROKEN_JSON_END ==="
+        )
+        repair_resp = client.responses.create(
+            model=model_name,
+            input=[
+                {"role": "system", "content": repair_system},
+                {"role": "user", "content": repair_user},
+            ],
+        )
+        parsed = json.loads(extract_json_block(repair_resp.output_text))
+
     if not isinstance(parsed, dict):
         raise ValueError("Model output JSON must be an object.")
     return parsed

@@ -77,7 +77,7 @@ In another terminal:
 
 ```powershell
 cd web
-cmd /c npm.cmd run dev -- --host 127.0.0.1 --port 5173
+pnpm run dev -- --host 127.0.0.1 --port 5173
 ```
 
 ### 6. Open in browser

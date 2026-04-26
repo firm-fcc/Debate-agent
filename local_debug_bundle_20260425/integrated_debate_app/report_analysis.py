@@ -8,8 +8,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .config import RUNTIME_DIR, TACTICAL_ANALYSIS_DIR, ensure_runtime_dirs
-from .tactical_analysis_bridge import format_tactical_analysis_markdown, run_tactical_analysis_suite
+from .config import PROJECT_ROOT, RUNTIME_DIR, TACTICAL_ANALYSIS_DIR, ensure_runtime_dirs
+from .tactical_analysis_bridge import (
+    OUTPUT_FILENAMES,
+    format_tactical_analysis_markdown,
+    load_tactical_analysis_results,
+    run_tactical_analysis_suite,
+)
 
 
 FRONTEND_TO_TACTICAL_SIDE = {
@@ -316,6 +321,8 @@ def _score_dimensions(results: dict[str, Any], user_side: str) -> list[dict[str,
                 "label": label,
                 "userScore": user_score,
                 "agentScore": agent_score,
+                "userExplanation": user_explanation,
+                "agentExplanation": agent_explanation,
                 "insight": insight,
             }
         )
@@ -364,6 +371,7 @@ def _strategy_payload(results: dict[str, Any], user_side: str) -> tuple[list[dic
             "label": label,
             "userCount": user_count,
             "agentCount": agent_count,
+            "usageDescription": usage_description,
             "userSummary": _truncate_text(f"你方使用 {user_count} 次。{usage_description}", max_length=150),
             "agentSummary": _truncate_text(f"数字人使用 {agent_count} 次。{usage_description}", max_length=150),
             "combinationHint": _truncate_text(
@@ -557,11 +565,18 @@ def _build_process_moments(
             clash_catalog,
             fallback_labels,
         )
+        if stage == "opening":
+            round_label = "开篇"
+        elif stage == "closing":
+            round_label = "总结"
+        else:
+            round_label = f"第{stage_counters[stage]}轮"
+
         payload = {
             "id": f"process-round-{round_id}",
             "phase": stage,
             "groupLabel": PHASE_LABELS[stage],
-            "label": f"{PHASE_LABELS[stage]}第{stage_counters[stage]}轮",
+            "label": round_label,
             "roundIndex": round_id,
             "userMomentum": _safe_int(item.get(f"{user_tactical}_score_after_round")),
             "agentMomentum": _safe_int(item.get(f"{agent_tactical}_score_after_round")),
@@ -827,6 +842,210 @@ def _build_recommendations(
     ]
 
 
+def _winner_tag_payload(favored_side: str) -> dict[str, Any]:
+    return {
+        "side": favored_side,
+        "label": _frontend_side_label(favored_side),
+        "text": f"{_frontend_side_label(favored_side)}占优",
+    }
+
+
+def _report_clash_sections(results: dict[str, Any]) -> list[dict[str, Any]]:
+    clash_root = results.get("analysis_results", {}).get("clash_points", {})
+    clash_points = clash_root.get("clash_points", []) if isinstance(clash_root, dict) else []
+    payload: list[dict[str, Any]] = []
+
+    for index, item in enumerate(clash_points, start=1):
+        if not isinstance(item, dict):
+            continue
+        disagreements = item.get("sub_disagreements", []) if isinstance(item.get("sub_disagreements"), list) else []
+        payload.append(
+            {
+                "id": f"clash-section-{index}",
+                "title": _strip_text(item.get("clash_point")) or f"交锋焦点 {index}",
+                "items": [
+                    {
+                        "topic": _strip_text(sub.get("topic")),
+                        "pro": _strip_text(sub.get("pro")),
+                        "con": _strip_text(sub.get("con")),
+                    }
+                    for sub in disagreements
+                    if isinstance(sub, dict)
+                ],
+            }
+        )
+
+    return payload
+
+
+def _report_core_claims(results: dict[str, Any]) -> list[dict[str, Any]]:
+    clash_root = results.get("analysis_results", {}).get("clash_points", {})
+    claims = clash_root.get("claims", []) if isinstance(clash_root, dict) else []
+    payload: list[dict[str, Any]] = []
+
+    for item in claims if isinstance(claims, list) else []:
+        if not isinstance(item, dict):
+            continue
+        side = _tactical_side_to_frontend(item.get("side"))
+        if not side:
+            continue
+        payload.append(
+            {
+                "id": _strip_text(item.get("id")) or f"claim-{len(payload) + 1}",
+                "side": side,
+                "sideLabel": _frontend_side_label(side),
+                "stage": _tactical_stage_to_frontend(item.get("stage")),
+                "stageLabel": PHASE_LABELS[_tactical_stage_to_frontend(item.get("stage"))],
+                "claim": _strip_text(item.get("claim")),
+            }
+        )
+
+    return payload
+
+
+def _style_portrait_payload(results: dict[str, Any]) -> dict[str, Any]:
+    match_style_root = results.get("analysis_results", {}).get("match_style", {})
+    match_style = match_style_root.get("match_style", {}) if isinstance(match_style_root, dict) else {}
+    return {
+        "title": _strip_text(match_style.get("style_name")) or "风格画像",
+        "description": _strip_text(match_style.get("style_description")) or "当前样本暂无稳定风格描述。",
+    }
+
+
+def _sixdim_summary_payload(results: dict[str, Any], user_side: str) -> dict[str, Any]:
+    sixdim_root = results.get("analysis_results", {}).get("sixdim_radar", {})
+    summary = sixdim_root.get("summary", {}) if isinstance(sixdim_root, dict) else {}
+    user_tactical = FRONTEND_TO_TACTICAL_SIDE[user_side]
+    agent_side = _opposite_frontend_side(user_side)
+    agent_tactical = FRONTEND_TO_TACTICAL_SIDE[agent_side]
+
+    def _dimension_payload(item: Any, label: str, side: str) -> dict[str, Any]:
+        if not isinstance(item, dict):
+            return {
+                "label": label,
+                "side": side,
+                "sideLabel": _frontend_side_label(side),
+                "name": "待补充",
+                "score": 0,
+                "explanation": "当前样本暂无稳定判断。",
+            }
+        return {
+            "label": label,
+            "side": side,
+            "sideLabel": _frontend_side_label(side),
+            "name": _strip_text(item.get("name")) or "待补充",
+            "score": round(_safe_float(item.get("score")), 1),
+            "explanation": _strip_text(item.get("explanation")) or "当前样本暂无稳定判断。",
+        }
+
+    largest_gap = summary.get("largest_gap_dimension", {}) if isinstance(summary, dict) else {}
+    return {
+        "userStrongest": _dimension_payload(summary.get(user_tactical, {}).get("strongest_dimension"), "你方最强维度", user_side),
+        "userNeedsImprovement": _dimension_payload(
+            summary.get(user_tactical, {}).get("needs_improvement_dimension"),
+            "你方需补强维度",
+            user_side,
+        ),
+        "agentStrongest": _dimension_payload(summary.get(agent_tactical, {}).get("strongest_dimension"), "数字人最强维度", agent_side),
+        "agentNeedsImprovement": _dimension_payload(
+            summary.get(agent_tactical, {}).get("needs_improvement_dimension"),
+            "数字人需补强维度",
+            agent_side,
+        ),
+        "largestGap": {
+            "label": "双方差距最大的维度",
+            "name": _strip_text(largest_gap.get("name")) or "待补充",
+            "userScore": round(_safe_float(largest_gap.get(f"{user_tactical}_score")), 1),
+            "agentScore": round(_safe_float(largest_gap.get(f"{agent_tactical}_score")), 1),
+            "gap": round(abs(_safe_float(largest_gap.get("gap"))), 1),
+            "explanation": _strip_text(largest_gap.get("explanation")) or "当前样本暂无稳定判断。",
+        },
+    }
+
+
+def _stage_summary_cards(results: dict[str, Any]) -> list[dict[str, Any]]:
+    stage_summary_root = results.get("analysis_results", {}).get("stage_summary", {})
+    stage_summaries = stage_summary_root.get("stage_summaries", {}) if isinstance(stage_summary_root, dict) else {}
+    stage_order = [
+        ("opening", "开篇陈词"),
+        ("free_debate", "自由辩论"),
+        ("closing", "总结陈词"),
+    ]
+
+    return [
+        {
+            "id": f"stage-summary-{index}",
+            "stage": key,
+            "label": label,
+            "text": _strip_text(stage_summaries.get(key)) or f"{label}阶段暂无总结。",
+        }
+        for index, (key, label) in enumerate(stage_order, start=1)
+    ]
+
+
+def _key_round_review_payload(results: dict[str, Any]) -> list[dict[str, Any]]:
+    key_round_root = results.get("analysis_results", {}).get("key_round_review", {})
+    key_rounds = key_round_root.get("key_round_reviews", []) if isinstance(key_round_root, dict) else []
+    payload: list[dict[str, Any]] = []
+
+    for item in key_rounds if isinstance(key_rounds, list) else []:
+        if not isinstance(item, dict):
+            continue
+        round_id = _safe_int(item.get("round_id"))
+        payload.append(
+            {
+                "id": f"key-round-{round_id or len(payload) + 1}",
+                "roundId": round_id,
+                "stage": _tactical_stage_to_frontend(item.get("stage")),
+                "stageLabel": PHASE_LABELS[_tactical_stage_to_frontend(item.get("stage"))],
+                "selectionReason": _strip_text(item.get("selection_reason")) or "关键轮次",
+                "proSpeech": _strip_text(item.get("pro_speech")),
+                "conSpeech": _strip_text(item.get("con_speech")),
+                "analysis": _strip_text(item.get("round_analysis")),
+            }
+        )
+
+    return payload
+
+
+def _final_summary_analysis_payload(results: dict[str, Any]) -> dict[str, Any]:
+    final_summary_root = results.get("analysis_results", {}).get("final_summary_analysis", {})
+    final_summary = final_summary_root.get("final_summary_analysis", {}) if isinstance(final_summary_root, dict) else {}
+    improvement = final_summary.get("improvement_advice", {}) if isinstance(final_summary, dict) else {}
+
+    return {
+        "fullSummary": _strip_text(final_summary.get("full_summary")),
+        "focusSide": _strip_text(final_summary.get("focus_side")),
+        "advice": [
+            {
+                "id": "strategy-usage",
+                "title": "策略使用",
+                "content": _strip_text(improvement.get("strategy_usage")),
+            },
+            {
+                "id": "argument-design",
+                "title": "论证设计",
+                "content": _strip_text(improvement.get("argument_design")),
+            },
+            {
+                "id": "argument-expression",
+                "title": "表达呈现",
+                "content": _strip_text(improvement.get("argument_expression")),
+            },
+        ],
+    }
+
+
+def _report_artifacts_payload(results: dict[str, Any]) -> dict[str, Any]:
+    meta = results.get("meta", {}) if isinstance(results, dict) else {}
+    return {
+        "outputDir": _strip_text(meta.get("output_dir")),
+        "inputFile": _strip_text(meta.get("input_file")),
+        "modelConfigFile": _strip_text(meta.get("model_config_file")),
+        "artifacts": meta.get("artifacts", {}) if isinstance(meta.get("artifacts"), dict) else {},
+    }
+
+
 def build_report_from_analysis(
     *,
     report_id: str,
@@ -860,6 +1079,15 @@ def build_report_from_analysis(
     strategies, strategy_combos = _strategy_payload(results, user_side)
     score_dimensions = _score_dimensions(results, user_side)
     recommendations = _build_recommendations(user_side, score_dimensions, strategies, clash_points)
+    winner_tag = _winner_tag_payload(favored_side)
+    report_clash_sections = _report_clash_sections(results)
+    report_core_claims = _report_core_claims(results)
+    style_portrait = _style_portrait_payload(results)
+    sixdim_summary = _sixdim_summary_payload(results, user_side)
+    stage_summary_cards = _stage_summary_cards(results)
+    key_round_reviews = _key_round_review_payload(results)
+    final_summary_analysis = _final_summary_analysis_payload(results)
+    artifacts = _report_artifacts_payload(results)
 
     tactical_analysis = {
         "markdown": _strip_text(formatted_analysis.get("markdown")),
@@ -888,6 +1116,15 @@ def build_report_from_analysis(
         "turningPoints": turning_points,
         "processMoments": process_moments,
         "recommendations": recommendations,
+        "winnerTag": winner_tag,
+        "reportClashSections": report_clash_sections,
+        "reportCoreClaims": report_core_claims,
+        "stylePortrait": style_portrait,
+        "sixdimSummary": sixdim_summary,
+        "stageSummaryCards": stage_summary_cards,
+        "keyRoundReviews": key_round_reviews,
+        "finalSummaryAnalysis": final_summary_analysis,
+        "artifacts": artifacts,
         "pdf": {
             "filename": _sanitize_filename(topic),
             "generatedAt": generated_at,
@@ -961,6 +1198,172 @@ def _legacy_generate_report_analysis(payload: dict[str, Any]) -> dict[str, Any]:
         "status": "ready",
         "report": report,
     }
+
+
+def _default_debug_input_path() -> Path:
+    candidates = [
+        (PROJECT_ROOT.parent / "temp" / "input.json").resolve(),
+        (PROJECT_ROOT / "temp" / "input.json").resolve(),
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+def _default_debug_output_dir() -> Path:
+    candidates = [
+        (PROJECT_ROOT.parent / "temp").resolve(),
+        (PROJECT_ROOT / "temp").resolve(),
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+def _as_bool(value: Any) -> bool:
+    return _strip_text(value).lower() in {"1", "true", "yes", "on"}
+
+
+def _has_complete_output_bundle(output_dir: Path) -> bool:
+    return all((output_dir / filename).exists() for filename in OUTPUT_FILENAMES.values())
+
+
+def _load_debug_sample_messages(input_path: Path) -> list[dict[str, Any]]:
+    raw = _read_json(input_path)
+    if not isinstance(raw, list):
+        raise ValueError("调试样例 input.json 必须是数组。")
+
+    payload: list[dict[str, Any]] = []
+    side_map = {
+        "pro": "proposition",
+        "proposition": "proposition",
+        "con": "opposition",
+        "opposition": "opposition",
+    }
+
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+
+        content = _strip_text(item.get("text") or item.get("content"))
+        if not content:
+            continue
+
+        side = side_map.get(_strip_text(item.get("side")).lower())
+        if not side:
+            continue
+
+        stage_raw = _strip_text(item.get("stage"))
+        stage = TACTICAL_TO_FRONTEND_STAGE.get(stage_raw, stage_raw)
+        if stage not in FRONTEND_TO_TACTICAL_STAGE:
+            raise ValueError(f"调试样例里存在不支持的 stage: {stage_raw!r}")
+
+        payload.append(
+            {
+                "content": content,
+                "side": side,
+                "stage": stage,
+            }
+        )
+
+    if not payload:
+        raise ValueError("调试样例里没有可用于生成报告的有效发言。")
+    return payload
+
+
+def _build_debug_report_from_outputs(
+    *,
+    report_id: str,
+    topic: str,
+    user_side: str,
+    input_path: Path,
+    output_dir: Path,
+    request_payload: dict[str, Any],
+) -> dict[str, Any]:
+    run_dir = (RUNTIME_DIR / "tactical_analysis_runs" / report_id).resolve()
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    frontend_messages = _load_debug_sample_messages(input_path)
+    normalized_messages = _normalize_request_messages(frontend_messages, user_side)
+    _write_json(run_dir / "frontend_request.json", request_payload)
+    _write_json(run_dir / "input.json", normalized_messages)
+
+    focus_side = FRONTEND_TO_TACTICAL_SIDE[user_side]
+    results = load_tactical_analysis_results(output_dir, focus_side=focus_side)
+    meta = results.get("meta") if isinstance(results, dict) else None
+    if isinstance(meta, dict):
+        meta["input_file"] = str(input_path)
+        meta["sample_output_dir"] = str(output_dir)
+
+    _write_json(run_dir / "unified_analysis_output.json", results)
+
+    formatted_analysis = {
+        "markdown": format_tactical_analysis_markdown(results, topic=f"{topic} · 战术分析报告"),
+    }
+    _write_json(run_dir / "formatted_frontend_payload.json", formatted_analysis)
+
+    report = build_report_from_analysis(
+        report_id=report_id,
+        topic=topic,
+        user_side=user_side,
+        results=results,
+        formatted_analysis=formatted_analysis,
+    )
+    artifacts = report.setdefault("artifacts", {})
+    if isinstance(artifacts, dict):
+        artifacts["sampleInputFile"] = str(input_path)
+        artifacts["sampleOutputDir"] = str(output_dir)
+        artifacts["debugMode"] = "sample-outputs"
+
+    _write_json(run_dir / "report_analysis.json", report)
+    return {
+        "ok": True,
+        "reportId": report_id,
+        "status": "ready",
+        "report": report,
+    }
+
+
+def generate_report_debug(payload: dict[str, Any]) -> dict[str, Any]:
+    ensure_runtime_dirs()
+    input_path_raw = _strip_text(payload.get("inputPath"))
+    input_path = Path(input_path_raw).resolve() if input_path_raw else _default_debug_input_path()
+    if not input_path.exists():
+        raise FileNotFoundError(f"找不到调试样例文件: {input_path}")
+
+    output_dir_raw = _strip_text(payload.get("outputDir"))
+    output_dir = Path(output_dir_raw).resolve() if output_dir_raw else _default_debug_output_dir()
+    force_refresh = _as_bool(payload.get("forceRefresh"))
+
+    topic = _strip_text(payload.get("topic")) or f"{input_path.stem} 调试报告"
+    user_side = _frontend_side(payload.get("userSide") or "proposition")
+    report_id = _strip_text(payload.get("reportId")) or f"report_{uuid.uuid4().hex[:10]}"
+
+    request_payload = dict(payload)
+    request_payload.setdefault("topic", topic)
+    request_payload.setdefault("userSide", user_side)
+
+    if not force_refresh and _has_complete_output_bundle(output_dir):
+        return _build_debug_report_from_outputs(
+            report_id=report_id,
+            topic=topic,
+            user_side=user_side,
+            input_path=input_path,
+            output_dir=output_dir,
+            request_payload=request_payload,
+        )
+
+    request_payload["messages"] = _load_debug_sample_messages(input_path)
+    result = generate_report_analysis(request_payload)
+    report = result.get("report")
+    if isinstance(report, dict):
+        artifacts = report.setdefault("artifacts", {})
+        if isinstance(artifacts, dict):
+            artifacts["sampleInputFile"] = str(input_path)
+            artifacts["debugMode"] = "rerun-analysis"
+    return result
 
 
 def generate_report_analysis(payload: dict[str, Any]) -> dict[str, Any]:
