@@ -3,6 +3,16 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+  justify-content: flex-start;
+}
+
+.panelEmbedded {
+  padding: 22px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(244, 248, 252, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(18px);
 }
 
 .header {
@@ -19,14 +29,25 @@
   min-height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(22, 50, 74, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(18, 32, 51, 0.1);
   color: var(--navy);
   font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .fields {
   display: grid;
   gap: 16px;
+}
+
+.fieldsInline {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+
+.fieldItem {
+  min-width: 0;
 }
 
 .apiLabelRow {
@@ -42,22 +63,32 @@
   background: none;
   color: var(--accent-strong);
   font-size: 0.9rem;
+  font-weight: 700;
 }
 
 .footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 6px;
 }
 
-.todoChip {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 999px;
-  background: rgba(234, 109, 47, 0.1);
-  color: var(--accent-strong);
-  font-size: 0.8rem;
+.securityHint {
+  color: #5d7188;
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+
+@media (max-width: 1080px) {
+  .fieldsInline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .panel {
+    padding: 22px;
+  }
+
+  .fieldsInline {
+    grid-template-columns: 1fr;
+  }
 }

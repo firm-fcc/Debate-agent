@@ -10,14 +10,13 @@ import {
   generateDebateReport,
   pollDebateReport
 } from '../services/reportService';
-import { resetBackendDebateSession, simulateDebateTurn } from '../services/simulationService';
+import { simulateDebateTurn } from '../services/simulationService';
 import {
   DebateMessage,
   DebateReport,
   DebateReportRequest,
   DebateReportStatus,
   DebateSide,
-  DebateTurnMedia,
   MatchSetup,
   SimulationPhase,
   SimulationSessionState,
@@ -67,10 +66,6 @@ const MIC_STATE_LABELS = {
 
 const TIMER_TICK_MS = 1000;
 const ACTION_COOLDOWN_MS = 400;
-const USER_SILENCE_TIMEOUT_MS = 5000;
-const USER_SILENCE_THRESHOLD = 0.018;
-const AVATAR_SILENT_VIDEO_URL = '/assets/dalisilent.mp4';
-const AVATAR_SPEAKING_VIDEO_URL = '/assets/dalispeaking.mp4';
 
 type ActiveSimulationPhase = Exclude<SimulationPhase, 'completed'>;
 type PauseState = 'none' | 'prestart' | 'confirmDialog';
@@ -84,7 +79,7 @@ interface RunningSimulationState extends SimulationSessionState {
 interface AgentStreamState {
   fullText: string;
   pointer: number;
-  expectedDurationMs: number;
+  stepSize: number;
   turnIndex: number;
   message: DebateMessage;
 }
@@ -106,19 +101,6 @@ function getSideTimeKey(side: DebateSide) {
 
 function getOwnerForSide(userSide: DebateSide, side: DebateSide): TurnOwner {
   return userSide === side ? 'user' : 'agent';
-}
-
-function getUserRemainingMs(state: RunningSimulationState) {
-  return state.freeDebateBank[getSideTimeKey(state.setup.userSide)];
-}
-
-function shouldConsumeRemainingFreeDebateTime(state: RunningSimulationState) {
-  return (
-    state.phase === 'freeDebate' &&
-    state.activeOwner === 'agent' &&
-    getUserRemainingMs(state) <= 0 &&
-    state.remainingMs > 0
-  );
 }
 
 function formatClock(ms: number) {
@@ -269,7 +251,6 @@ function buildNextTurnState(
     const oppositeSide = getOppositeSide(current.activeSide);
     const currentBank = current.freeDebateBank[getSideTimeKey(current.activeSide)];
     const oppositeBank = current.freeDebateBank[getSideTimeKey(oppositeSide)];
-    const oppositeOwner = getOwnerForSide(current.setup.userSide, oppositeSide);
 
     if (currentBank <= 0 && oppositeBank <= 0) {
       return createRunningState(
@@ -287,17 +268,6 @@ function buildNextTurnState(
         current.setup,
         'freeDebate',
         oppositeSide,
-        current.freeDebateBank,
-        current.turnIndex + 1,
-        isCameraEnabled
-      );
-    }
-
-    if (currentBank > 0 && current.activeOwner === 'user' && oppositeOwner === 'agent') {
-      return createRunningState(
-        current.setup,
-        'freeDebate',
-        current.activeSide,
         current.freeDebateBank,
         current.turnIndex + 1,
         isCameraEnabled
@@ -372,8 +342,6 @@ export function SimulationPage() {
   const [avatarState, setAvatarState] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>(
     'idle'
   );
-  const [activeAgentMedia, setActiveAgentMedia] = useState<DebateTurnMedia | null>(null);
-  const [avatarVideoError, setAvatarVideoError] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [reportStatus, setReportStatus] = useState<DebateReportStatus>('idle');
   const [reportData, setReportData] = useState<DebateReport | null>(null);
@@ -384,17 +352,12 @@ export function SimulationPage() {
   const pendingTimeoutsRef = useRef<number[]>([]);
   const sessionRef = useRef<RunningSimulationState | null>(null);
   const cameraEnabledRef = useRef(isCameraEnabled);
-  const avatarStateRef = useRef<'idle' | 'listening' | 'thinking' | 'speaking'>('idle');
   const isTransitioningRef = useRef(false);
   const chatStreamRef = useRef<HTMLDivElement | null>(null);
-  const silentAvatarVideoRef = useRef<HTMLVideoElement | null>(null);
-  const speakingAvatarVideoRef = useRef<HTMLVideoElement | null>(null);
-  const agentAudioRef = useRef<HTMLAudioElement | null>(null);
   const shouldStickChatRef = useRef(true);
   const actionLockRef = useRef<Record<string, number>>({});
   const actionInFlightRef = useRef<Set<string>>(new Set());
   const pauseStateRef = useRef<PauseState>('none');
-  const transcriptSnapshotRef = useRef('');
   const resumeUserTurnRef = useRef(false);
   const agentStreamStateRef = useRef<AgentStreamState | null>(null);
   const agentRequestTurnRef = useRef<number | null>(null);
@@ -402,13 +365,7 @@ export function SimulationPage() {
   const reportGenerationTokenRef = useRef(0);
   const reportCompletionKeyRef = useRef<string | null>(null);
   const skipNextUserAutoStartRef = useRef(false);
-  const agentPlaybackTokenRef = useRef(0);
-  const avatarSpeakingVideoSrc =
-    activeAgentMedia?.stage?.speakingVideoUrl ||
-    activeAgentMedia?.video?.videoUrl ||
-    AVATAR_SPEAKING_VIDEO_URL;
-  const avatarSilentVideoSrc = activeAgentMedia?.stage?.silentVideoUrl || AVATAR_SILENT_VIDEO_URL;
-  const speakingAvatarVideoLoop = activeAgentMedia?.stage?.speakingVideoLoop ?? true;
+  const userListenKickAtRef = useRef(0);
 
   useEffect(() => {
     dispatch({ type: 'setMode', payload: 'simulation' });
@@ -421,71 +378,6 @@ export function SimulationPage() {
   useEffect(() => {
     pauseStateRef.current = pauseState;
   }, [pauseState]);
-
-  useEffect(() => {
-    avatarStateRef.current = avatarState;
-  }, [avatarState]);
-
-  useEffect(() => {
-    const silentVideo = silentAvatarVideoRef.current;
-    const speakingVideo = speakingAvatarVideoRef.current;
-
-    if (!silentVideo || !speakingVideo) {
-      return;
-    }
-
-    const playVideo = (video: HTMLVideoElement) => {
-      const playPromise = video.play();
-
-      if (playPromise && typeof playPromise.catch === 'function') {
-        void playPromise.catch(() => {});
-      }
-    };
-
-    if (avatarState === 'speaking') {
-      speakingVideo.loop = speakingAvatarVideoLoop;
-      playVideo(speakingVideo);
-      silentVideo.pause();
-      return;
-    }
-
-    playVideo(silentVideo);
-    speakingVideo.pause();
-
-    if (speakingVideo.currentTime > 0) {
-      try {
-        speakingVideo.currentTime = 0;
-      } catch {
-        // Ignore seek failures while the browser is still resolving metadata.
-      }
-    }
-  }, [avatarState, speakingAvatarVideoLoop]);
-
-  useEffect(() => {
-    const preloadVideo = (video: HTMLVideoElement | null, src: string, loop: boolean) => {
-      if (!video) {
-        return;
-      }
-
-      video.loop = loop;
-
-      if (video.currentSrc !== src && video.getAttribute('src') !== src) {
-        video.setAttribute('src', src);
-        video.load();
-      }
-    };
-
-    preloadVideo(silentAvatarVideoRef.current, avatarSilentVideoSrc, true);
-    preloadVideo(
-      speakingAvatarVideoRef.current,
-      avatarSpeakingVideoSrc,
-      speakingAvatarVideoLoop
-    );
-  }, [avatarSilentVideoSrc, avatarSpeakingVideoSrc, speakingAvatarVideoLoop]);
-
-  useEffect(() => {
-    transcriptSnapshotRef.current = transcriptSnapshot;
-  }, [transcriptSnapshot]);
 
   useEffect(() => {
     cameraEnabledRef.current = isCameraEnabled;
@@ -531,14 +423,6 @@ export function SimulationPage() {
           return current;
         }
 
-        if (current.activeOwner === 'agent' && avatarStateRef.current !== 'speaking') {
-          return current;
-        }
-
-        if (current.activeOwner === 'user' && micRuntimeState === 'arming') {
-          return current;
-        }
-
         const nextRemainingMs = Math.max(current.remainingMs - TIMER_TICK_MS, 0);
 
         if (current.phase !== 'freeDebate') {
@@ -564,7 +448,7 @@ export function SimulationPage() {
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [session?.turnIndex, session?.phase, pauseState, micRuntimeState]);
+  }, [session?.turnIndex, session?.phase, pauseState]);
 
   useEffect(() => {
     if (!session || session.phase === 'completed' || pauseState !== 'none') {
@@ -595,12 +479,47 @@ export function SimulationPage() {
         resetTranscript();
       }
 
-      void beginUserListening(!shouldResume);
+      queueTimeout(() => {
+        void startListening({
+          autoRestart: true,
+          clearTranscript: !shouldResume
+        });
+      }, 140);
       return;
     }
 
     void runAgentTurn(session);
   }, [session?.turnIndex, pauseState, supportState]);
+
+  useEffect(() => {
+    if (
+      !session ||
+      session.phase === 'completed' ||
+      session.activeOwner !== 'user' ||
+      pauseState !== 'none' ||
+      supportState === 'unsupported' ||
+      isListening ||
+      micRuntimeState === 'blocked' ||
+      micRuntimeState === 'error'
+    ) {
+      return;
+    }
+
+    const elapsed = Date.now() - userListenKickAtRef.current;
+    const delayMs = elapsed >= 640 ? 180 : 640 - elapsed;
+
+    const timeoutId = window.setTimeout(() => {
+      userListenKickAtRef.current = Date.now();
+      void startListening({
+        autoRestart: true,
+        clearTranscript: false
+      });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [session?.turnIndex, session?.activeOwner, session?.phase, pauseState, supportState, isListening, micRuntimeState]);
 
   useEffect(() => {
     if (
@@ -680,7 +599,6 @@ export function SimulationPage() {
   useEffect(() => {
     return () => {
       clearPendingTimeouts();
-      stopAgentAudioPlayback(true);
       stopListening();
     };
   }, [stopListening]);
@@ -695,45 +613,6 @@ export function SimulationPage() {
   function queueTimeout(callback: () => void, delay: number) {
     const timeoutId = window.setTimeout(callback, delay);
     pendingTimeoutsRef.current.push(timeoutId);
-  }
-
-  function stopAgentAudioPlayback(resetMedia = false) {
-    agentPlaybackTokenRef.current += 1;
-
-    const audio = agentAudioRef.current;
-
-    if (audio) {
-      audio.pause();
-      audio.onplaying = null;
-      audio.onended = null;
-      audio.onerror = null;
-      audio.onloadedmetadata = null;
-
-      try {
-        audio.removeAttribute('src');
-        audio.load();
-      } catch {
-        // Ignore cleanup failures from detached audio elements.
-      }
-
-      agentAudioRef.current = null;
-    }
-
-    if (resetMedia) {
-      setActiveAgentMedia(null);
-    }
-  }
-
-  function beginUserListening(clearTranscript = false) {
-    return startListening({
-      autoRestart: true,
-      clearTranscript,
-      silenceTimeoutMs: USER_SILENCE_TIMEOUT_MS,
-      silenceThreshold: USER_SILENCE_THRESHOLD,
-      onSilenceTimeout: () => {
-        finalizeUserTurn();
-      }
-    });
   }
 
   function runGuarded(actionKey: string, handler: () => void | Promise<void>) {
@@ -781,9 +660,7 @@ export function SimulationPage() {
   }
 
   function resetSimulationState() {
-    resetBackendDebateSession();
     clearPendingTimeouts();
-    stopAgentAudioPlayback(true);
     stopListening();
     disableCamera();
     resetTranscript();
@@ -795,13 +672,13 @@ export function SimulationPage() {
     setPauseState('none');
     setConfirmDialog(null);
     setAvatarState('idle');
-    setAvatarVideoError(false);
     setSession(null);
     resetReportState();
     shouldStickChatRef.current = true;
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
+    userListenKickAtRef.current = 0;
   }
 
   function startMatch(setup: MatchSetup) {
@@ -810,9 +687,7 @@ export function SimulationPage() {
       oppositionMs: ROUND_DURATIONS.freeDebate
     };
 
-    resetBackendDebateSession(setup.topic);
     clearPendingTimeouts();
-    stopAgentAudioPlayback(true);
     stopListening();
     resetTranscript();
     setMessages([]);
@@ -821,12 +696,12 @@ export function SimulationPage() {
     setSetupError('');
     setConfirmDialog(null);
     setAvatarState('idle');
-    setAvatarVideoError(false);
     resetReportState();
     shouldStickChatRef.current = true;
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
+    userListenKickAtRef.current = 0;
     setPauseState('prestart');
     setSession(
       createRunningState(setup, 'opening', 'proposition', initialBank, 1, cameraEnabledRef.current)
@@ -835,7 +710,6 @@ export function SimulationPage() {
 
   function completeMatch() {
     clearPendingTimeouts();
-    stopAgentAudioPlayback(true);
     stopListening();
     resetTranscript();
     setLiveAgentTranscript('');
@@ -866,7 +740,6 @@ export function SimulationPage() {
 
     isTransitioningRef.current = true;
     clearPendingTimeouts();
-    stopAgentAudioPlayback(true);
     stopListening();
     resetTranscript();
     setLiveAgentTranscript('');
@@ -887,15 +760,6 @@ export function SimulationPage() {
     setAvatarState(nextTurn.activeOwner === 'user' ? 'listening' : 'thinking');
     setSession(nextTurn);
 
-    if (nextTurn.activeOwner === 'user' && supportState !== 'unsupported') {
-      void (async () => {
-        const started = await beginUserListening(false);
-        if (started) {
-          skipNextUserAutoStartRef.current = true;
-        }
-      })();
-    }
-
     window.setTimeout(() => {
       isTransitioningRef.current = false;
     }, 0);
@@ -914,7 +778,7 @@ export function SimulationPage() {
     }
 
     const currentStage: ActiveSimulationPhase = current.phase;
-    const nextContent = transcriptSnapshotRef.current.trim() || '（本轮未识别到清晰语音内容）';
+    const nextContent = transcriptSnapshot.trim() || '（本轮未识别到清晰语音内容）';
 
     setMessages((previous) => [
       ...previous,
@@ -966,130 +830,19 @@ export function SimulationPage() {
     advanceToNextTurn();
   }
 
-  function completeAgentPlayback(turnState: RunningSimulationState, message: DebateMessage) {
-    if (
-      sessionRef.current?.turnIndex !== turnState.turnIndex ||
-      pauseStateRef.current !== 'none'
-    ) {
-      return;
-    }
-
-    const shouldHoldTurn =
-      shouldConsumeRemainingFreeDebateTime(turnState) &&
-      (sessionRef.current?.remainingMs ?? 0) > 0;
-
-    setMessages((previous) => [...previous, message]);
-    setLiveAgentTranscript('');
-    agentStreamStateRef.current = null;
-
-    if (shouldHoldTurn) {
-      setAvatarState('speaking');
-      return;
-    }
-
-    setAvatarState('idle');
-    advanceToNextTurn();
-  }
-
-  function streamAgentTurnByTimer(turnState: RunningSimulationState, initialDelay = 60) {
+  function streamAgentTurn(turnState: RunningSimulationState, initialDelay = 180) {
     const streamState = agentStreamStateRef.current;
 
     if (!streamState || streamState.turnIndex !== turnState.turnIndex) {
       return;
     }
 
-    const totalDurationMs = Math.max(streamState.expectedDurationMs, 800);
-    const resumedRatio =
-      streamState.fullText.length > 0 ? streamState.pointer / streamState.fullText.length : 0;
-    const resumedElapsedMs = totalDurationMs * resumedRatio;
+    setAvatarState('speaking');
 
-    const beginStreaming = () => {
-      const startedAt = Date.now();
-
-      if (avatarStateRef.current !== 'speaking') {
-        setAvatarState('speaking');
-      }
-
-      const streamChunk = () => {
-        const currentStream = agentStreamStateRef.current;
-
-        if (
-          !currentStream ||
-          currentStream.turnIndex !== turnState.turnIndex ||
-          sessionRef.current?.turnIndex !== turnState.turnIndex ||
-          pauseStateRef.current !== 'none'
-        ) {
-          return;
-        }
-
-        const elapsedMs = resumedElapsedMs + (Date.now() - startedAt);
-        const progress = Math.min(elapsedMs / totalDurationMs, 1);
-        const nextPointer =
-          progress >= 1
-            ? currentStream.fullText.length
-            : Math.max(1, Math.round(currentStream.fullText.length * progress));
-
-        agentStreamStateRef.current = {
-          ...currentStream,
-          pointer: nextPointer
-        };
-        setLiveAgentTranscript(currentStream.fullText.slice(0, nextPointer));
-
-        if (progress < 1) {
-          queueTimeout(streamChunk, 40);
-          return;
-        }
-
-        completeAgentPlayback(turnState, currentStream.message);
-      };
-
-      streamChunk();
-    };
-
-    if (avatarStateRef.current !== 'speaking') {
-      setAvatarState('speaking');
-    }
-
-    if (initialDelay > 0) {
-      queueTimeout(beginStreaming, initialDelay);
-      return;
-    }
-
-    beginStreaming();
-  }
-
-  function streamAgentTurn(turnState: RunningSimulationState, initialDelay = 60) {
-    const streamState = agentStreamStateRef.current;
-
-    if (!streamState || streamState.turnIndex !== turnState.turnIndex) {
-      return;
-    }
-
-    const audioUrl =
-      streamState.message.media?.audio?.available && streamState.message.media.audio.wavUrl
-        ? streamState.message.media.audio.wavUrl
-        : null;
-
-    if (!audioUrl) {
-      streamAgentTurnByTimer(turnState, initialDelay);
-      return;
-    }
-
-    const playbackToken = ++agentPlaybackTokenRef.current;
-    const audio = new Audio(audioUrl);
-    const totalDurationMs = Math.max(streamState.expectedDurationMs, 800);
-    const resumedRatio =
-      streamState.fullText.length > 0 ? streamState.pointer / streamState.fullText.length : 0;
-    const resumedElapsedSec = (totalDurationMs * resumedRatio) / 1000;
-
-    agentAudioRef.current = audio;
-    audio.preload = 'auto';
-
-    const syncTranscriptToAudio = () => {
+    const streamChunk = () => {
       const currentStream = agentStreamStateRef.current;
 
       if (
-        playbackToken !== agentPlaybackTokenRef.current ||
         !currentStream ||
         currentStream.turnIndex !== turnState.turnIndex ||
         sessionRef.current?.turnIndex !== turnState.turnIndex ||
@@ -1098,95 +851,32 @@ export function SimulationPage() {
         return;
       }
 
-      const currentDurationMs =
-        Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : totalDurationMs;
-      const progress = Math.min((audio.currentTime * 1000) / currentDurationMs, 1);
-      const nextPointer =
-        progress >= 1
-          ? currentStream.fullText.length
-          : Math.max(1, Math.round(currentStream.fullText.length * progress));
+      const nextPointer = Math.min(
+        currentStream.pointer + currentStream.stepSize,
+        currentStream.fullText.length
+      );
 
       agentStreamStateRef.current = {
         ...currentStream,
-        pointer: nextPointer,
-        expectedDurationMs: currentDurationMs
+        pointer: nextPointer
       };
       setLiveAgentTranscript(currentStream.fullText.slice(0, nextPointer));
 
-      if (!audio.paused && !audio.ended && progress < 1) {
-        queueTimeout(syncTranscriptToAudio, 40);
-      }
-    };
-
-    audio.onloadedmetadata = () => {
-      if (resumedElapsedSec > 0 && Number.isFinite(audio.duration) && audio.duration > resumedElapsedSec) {
-        audio.currentTime = resumedElapsedSec;
-      }
-    };
-
-    audio.onplaying = () => {
-      if (playbackToken !== agentPlaybackTokenRef.current) {
+      if (nextPointer < currentStream.fullText.length) {
+        queueTimeout(streamChunk, 40);
         return;
       }
 
-      if (avatarStateRef.current !== 'speaking') {
-        setAvatarState('speaking');
-      }
-
-      syncTranscriptToAudio();
+      setMessages((previous) => [...previous, currentStream.message]);
+      setLiveAgentTranscript('');
+      agentStreamStateRef.current = null;
+      setAvatarState('idle');
+      queueTimeout(() => {
+        advanceToNextTurn();
+      }, 420);
     };
 
-    audio.onended = () => {
-      const currentStream = agentStreamStateRef.current;
-
-      if (
-        playbackToken !== agentPlaybackTokenRef.current ||
-        !currentStream ||
-        currentStream.turnIndex !== turnState.turnIndex
-      ) {
-        return;
-      }
-
-      setLiveAgentTranscript(currentStream.fullText);
-      completeAgentPlayback(turnState, currentStream.message);
-    };
-
-    audio.onerror = () => {
-      if (playbackToken !== agentPlaybackTokenRef.current) {
-        return;
-      }
-
-      stopAgentAudioPlayback(false);
-      setRuntimeError('数字人语音播放失败，已切换为文本展示。');
-      streamAgentTurnByTimer(turnState, 0);
-    };
-
-    const startPlayback = () => {
-      if (avatarStateRef.current !== 'speaking') {
-        setAvatarState('speaking');
-      }
-
-      const playPromise = audio.play();
-
-      if (playPromise && typeof playPromise.catch === 'function') {
-        void playPromise.catch(() => {
-          if (playbackToken !== agentPlaybackTokenRef.current) {
-            return;
-          }
-
-          stopAgentAudioPlayback(false);
-          setRuntimeError('浏览器拦截了数字人语音播放，已切换为文本展示。');
-          streamAgentTurnByTimer(turnState, 0);
-        });
-      }
-    };
-
-    if (initialDelay > 0) {
-      queueTimeout(startPlayback, initialDelay);
-      return;
-    }
-
-    startPlayback();
+    queueTimeout(streamChunk, initialDelay);
   }
 
   async function runAgentTurn(turnState: RunningSimulationState) {
@@ -1207,12 +897,9 @@ export function SimulationPage() {
 
     setAvatarState('thinking');
     setLiveAgentTranscript('');
-    setActiveAgentMedia(null);
     agentRequestTurnRef.current = turnState.turnIndex;
 
     try {
-      setRuntimeError('');
-      const consumeRemainingTime = shouldConsumeRemainingFreeDebateTime(turnState);
       const message = await simulateDebateTurn({
         topic: turnState.setup.topic,
         phase: turnState.phase,
@@ -1220,7 +907,6 @@ export function SimulationPage() {
         owner: 'agent',
         previousMessages: messages,
         remainingMs: turnState.remainingMs,
-        consumeRemainingTime,
         modelConfig
       });
 
@@ -1232,27 +918,20 @@ export function SimulationPage() {
       }
 
       const fullText = message.content.trim();
-      const mediaDurationMs = (message.media?.audio?.durationSec ?? 0) * 1000;
-      const streamDuration = mediaDurationMs > 0
-        ? mediaDurationMs
-        : consumeRemainingTime
-          ? Math.max(turnState.remainingMs, 1200)
-          : Math.min(Math.max(fullText.length * 26, 2600), 7600);
+      const totalSteps = Math.max(fullText.length, 1);
+      const streamDuration = Math.min(Math.max(fullText.length * 26, 2600), 7600);
+      const stepSize = Math.max(1, Math.ceil(totalSteps / (streamDuration / 40)));
 
       agentStreamStateRef.current = {
         fullText,
         pointer: 0,
-        expectedDurationMs: streamDuration,
+        stepSize,
         turnIndex: turnState.turnIndex,
         message: {
           ...message,
           content: fullText
         }
       };
-      setActiveAgentMedia(message.media ?? null);
-      if (message.media?.audio && !message.media.audio.available && message.media.audio.error) {
-        setRuntimeError(`数字人语音未生成：${message.media.audio.error}`);
-      }
       agentRequestTurnRef.current = null;
 
       if (pauseStateRef.current !== 'none') {
@@ -1371,7 +1050,6 @@ export function SimulationPage() {
     }
 
     clearPendingTimeouts();
-    stopAgentAudioPlayback(false);
     stopListening();
     const dialogMap: Record<Exclude<PendingAction, null>, ConfirmDialogState> = {
       restart: {
@@ -1444,10 +1122,16 @@ export function SimulationPage() {
   );
   const isFreeDebate = session?.phase === 'freeDebate';
   const liveUserTranscript = isUserTurn ? transcriptSnapshot.trim() : '';
-  const endSpeechLabel = '结束发言';
+  const oppositeRemainingMs = session
+    ? session.freeDebateBank[getSideTimeKey(getOppositeSide(session.activeSide))]
+    : 0;
+  const endSpeechLabel =
+    isFreeDebate && oppositeRemainingMs <= 0 ? '结束自由辩论' : '结束发言';
   const agentSideText = session
     ? SIDE_LABELS[getOppositeSide(session.setup.userSide)]
     : SIDE_LABELS[getOppositeSide(setupDraft.userSide)];
+  const leftCountdownSide = session ? session.setup.userSide : setupDraft.userSide;
+  const rightCountdownSide = getOppositeSide(leftCountdownSide);
   const freeDebateText = session
     ? `正 ${formatClock(session.freeDebateBank.propositionMs)} · 反 ${formatClock(
       session.freeDebateBank.oppositionMs
@@ -1640,7 +1324,10 @@ export function SimulationPage() {
                         let startedFromGesture = false;
 
                         if (session.activeOwner === 'user' && supportState !== 'unsupported') {
-                          startedFromGesture = await beginUserListening(true);
+                          startedFromGesture = await startListening({
+                            autoRestart: true,
+                            clearTranscript: true
+                          });
                         }
 
                         skipNextUserAutoStartRef.current = startedFromGesture;
@@ -1659,10 +1346,14 @@ export function SimulationPage() {
                   </div>
                   <div className={styles.centerTrack}>
                     <span
-                      className={`${styles.sideBadge} ${session.activeSide === 'proposition' ? styles.sideBadgeActiveProposition : ''
+                      className={`${styles.sideBadge} ${session.activeSide === leftCountdownSide
+                        ? leftCountdownSide === 'proposition'
+                          ? styles.sideBadgeActiveProposition
+                          : styles.sideBadgeActiveOpposition
+                        : ''
                         }`}
                     >
-                      正方
+                      {SIDE_LABELS[leftCountdownSide]}
                     </span>
                     <div className={styles.clockStack}>
                       <span className={styles.phaseLabel}>{PHASE_LABELS[session.phase]}</span>
@@ -1675,10 +1366,14 @@ export function SimulationPage() {
                       </span>
                     </div>
                     <span
-                      className={`${styles.sideBadge} ${session.activeSide === 'opposition' ? styles.sideBadgeActiveOpposition : ''
+                      className={`${styles.sideBadge} ${session.activeSide === rightCountdownSide
+                        ? rightCountdownSide === 'proposition'
+                          ? styles.sideBadgeActiveProposition
+                          : styles.sideBadgeActiveOpposition
+                        : ''
                         }`}
                     >
-                      反方
+                      {SIDE_LABELS[rightCountdownSide]}
                     </span>
                   </div>
                 </div>
@@ -1827,7 +1522,10 @@ export function SimulationPage() {
                     type="button"
                     onClick={() => {
                       runGuarded('resume-listening', async () => {
-                        await beginUserListening(false);
+                        await startListening({
+                          autoRestart: true,
+                          clearTranscript: false
+                        });
                       });
                     }}
                   >
@@ -1890,79 +1588,13 @@ export function SimulationPage() {
               </div>
 
               <div className={styles.avatarStage}>
-                {!avatarVideoError && (
-                  <>
-                    <video
-                      ref={silentAvatarVideoRef}
-                      className={`${styles.avatarVideo} ${
-                        avatarState === 'speaking' ? styles.avatarVideoHidden : styles.avatarVideoVisible
-                      }`}
-                      src={avatarSilentVideoSrc}
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      preload="auto"
-                      onLoadedData={(event) => {
-                        if (avatarState !== 'speaking') {
-                          setAvatarVideoError(false);
-                        }
-
-                        if (avatarState !== 'speaking') {
-                          const playPromise = event.currentTarget.play();
-
-                          if (playPromise && typeof playPromise.catch === 'function') {
-                            void playPromise.catch(() => {});
-                          }
-                        }
-                      }}
-                      onError={() => {
-                        if (avatarState !== 'speaking') {
-                          setAvatarVideoError(true);
-                        }
-                      }}
-                    />
-                    <video
-                      ref={speakingAvatarVideoRef}
-                      className={`${styles.avatarVideo} ${
-                        avatarState === 'speaking' ? styles.avatarVideoVisible : styles.avatarVideoHidden
-                      }`}
-                      src={avatarSpeakingVideoSrc}
-                      autoPlay
-                      muted
-                      loop={speakingAvatarVideoLoop}
-                      playsInline
-                      preload="auto"
-                      onLoadedData={(event) => {
-                        if (avatarState === 'speaking') {
-                          setAvatarVideoError(false);
-                        }
-
-                        if (avatarState === 'speaking') {
-                          const playPromise = event.currentTarget.play();
-
-                          if (playPromise && typeof playPromise.catch === 'function') {
-                            void playPromise.catch(() => {});
-                          }
-                        }
-                      }}
-                      onError={() => {
-                        if (avatarState === 'speaking') {
-                          setAvatarVideoError(true);
-                        }
-                      }}
-                    />
-                  </>
-                )}
                 <div
                   className={`${styles.avatarGlow} ${styles[`avatarGlow${avatarState[0].toUpperCase()}${avatarState.slice(1)}`]
                     }`}
                 />
-                {avatarVideoError && (
-                  <div className={styles.avatarShell}>
-                    <div className={styles.avatarFace} />
-                  </div>
-                )}
+                <div className={styles.avatarShell}>
+                  <div className={styles.avatarFace} />
+                </div>
               </div>
 
               <div className={styles.avatarMeta}>

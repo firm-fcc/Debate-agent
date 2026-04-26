@@ -32,10 +32,10 @@ interface AppContextValue {
 const initialState: AppState = {
   activeMode: 'simulation',
   modelConfig: {
-    providerName: 'OpenAI Compatible',
-    modelName: 'gpt-4.1-mini',
+    providerName: '',
+    modelName: '',
     apiKey: '',
-    baseUrl: 'https://api.example.com/v1'
+    baseUrl: ''
   },
   simulation: {
     currentStage: 'opening',
