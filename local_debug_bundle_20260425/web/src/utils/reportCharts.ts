@@ -138,11 +138,11 @@ function buildRadarPoints(
 }
 
 export function createRadarChartModel(dimensions: ReportScoreDimension[]): RadarChartModel {
-  const width = 460;
-  const height = 304;
-  const centerX = 230;
-  const centerY = 146;
-  const radius = 92;
+  const width = 440;
+  const height = 286;
+  const centerX = 220;
+  const centerY = 136;
+  const radius = 84;
   const scoreValues = dimensions.flatMap((dimension) => [dimension.userScore, dimension.agentScore]);
   const isFivePointScale = scoreValues.length === 0 || Math.max(...scoreValues) <= 5;
   const maxValue = isFivePointScale ? 5 : 100;
@@ -162,11 +162,11 @@ export function createRadarChartModel(dimensions: ReportScoreDimension[]): Radar
 
   const axes = dimensions.map((dimension, index) => {
     const point = polarToCartesian(centerX, centerY, radius, index, total);
-    const labelPoint = polarToCartesian(centerX, centerY, radius + 40, index, total);
+    const labelPoint = polarToCartesian(centerX, centerY, radius + 36, index, total);
     const xGap = labelPoint.x - centerX;
     const textAnchor: RadarAxisModel['textAnchor'] =
       xGap > 14 ? 'start' : xGap < -14 ? 'end' : 'middle';
-    const estimatedLabelWidth = Math.max(72, dimension.label.length * 14);
+    const estimatedLabelWidth = Math.max(68, dimension.label.length * 13);
     const safeLabelX =
       textAnchor === 'start'
         ? Math.min(width - estimatedLabelWidth, labelPoint.x)

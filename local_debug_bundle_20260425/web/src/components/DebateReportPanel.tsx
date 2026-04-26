@@ -358,7 +358,7 @@ export function DebateReportPanel({
             </div>
 
             <div className={styles.chartGrid}>
-              <article className={styles.chartCard}>
+              <article className={`${styles.chartCard} ${styles.radarCard}`}>
                 <div className={styles.chartHead}>
                   <div>
                     <strong>六维能力雷达图</strong>
@@ -434,7 +434,7 @@ export function DebateReportPanel({
                 </div>
               </article>
 
-              <article className={styles.chartCard}>
+              <article className={`${styles.chartCard} ${styles.notesCardSection}`}>
                 <div className={styles.chartHead}>
                   <div>
                     <strong>读图重点</strong>

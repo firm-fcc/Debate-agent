@@ -453,15 +453,15 @@
 
 .chartGrid {
   display: grid;
-  grid-template-columns: 1.08fr 0.92fr;
-  gap: 12px;
+  grid-template-columns: 1fr;
+  gap: 16px;
   align-items: start;
 }
 
 .chartCard {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: 10px;
+  padding: 15px;
   border-radius: 22px;
   background: var(--report-surface-strong);
   border: 1px solid var(--report-border);
@@ -480,6 +480,15 @@
 .chartHead span {
   color: var(--report-text-body);
   line-height: 1.7;
+}
+
+.radarCard {
+  width: min(100%, 760px);
+  justify-self: center;
+}
+
+.notesCardSection {
+  width: 100%;
 }
 
 .chartLegend {
@@ -528,12 +537,17 @@
   gap: 12px;
 }
 
+.notesGrid {
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 14px;
+}
+
 .noteCard {
   display: grid;
   align-content: start;
   gap: 8px;
   height: 100%;
-  padding: 14px;
+  padding: 15px;
   border-radius: 18px;
   background: var(--report-surface-soft);
   border: 1px solid var(--report-border);
@@ -542,7 +556,7 @@
 .noteCard span,
 .noteCard p {
   color: var(--report-text-body);
-  line-height: 1.7;
+  line-height: 1.68;
   margin: 0;
 }
 
@@ -634,6 +648,8 @@
 
 .radarSvg {
   display: block;
+  max-width: 440px;
+  justify-self: center;
 }
 
 .trendSvg {
@@ -654,7 +670,7 @@
 
 .radarAxisLabel {
   fill: var(--report-text-strong);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 
