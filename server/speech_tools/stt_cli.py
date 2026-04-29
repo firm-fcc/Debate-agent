@@ -19,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--language", default="zh", help="Speech recognition language.")
     parser.add_argument("--sample-rate", type=int, default=16000, help="Audio sample rate.")
     parser.add_argument("--format", dest="input_audio_format", default="wav", help="Input audio format, such as wav or pcm.")
-    parser.add_argument("--model", default="qwen3-asr-flash-realtime", help="DashScope realtime ASR model.")
+    parser.add_argument("--model", default="qwen3-asr-flash-realtime-2026-02-10", help="DashScope realtime ASR model.")
     parser.add_argument("--url", default="wss://dashscope.aliyuncs.com/api-ws/v1/realtime", help="DashScope realtime websocket url.")
     return parser.parse_args()
 

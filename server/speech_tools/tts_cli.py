@@ -17,8 +17,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("text", help="Text to synthesize.")
     parser.add_argument("--output", dest="output_path", default="voice_outputs/result.wav", help="Output wav path.")
     parser.add_argument("--voice", default="Cherry", help="DashScope voice name.")
-    parser.add_argument("--model", default="qwen3-tts-flash-realtime", help="DashScope realtime TTS model.")
-    parser.add_argument("--url", default="wss://dashscope.aliyuncs.com/api-ws/v1/realtime", help="DashScope realtime websocket url.")
+    parser.add_argument("--model", default="qwen3-tts-instruct-flash", help="DashScope TTS model.")
+    parser.add_argument("--url", default="https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation", help="DashScope TTS endpoint.")
     return parser.parse_args()
 
 

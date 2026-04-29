@@ -8,6 +8,8 @@ interface StartListeningOptions {
   clearTranscript?: boolean;
 }
 
+const RECOGNITION_ROTATE_MS = 9000;
+
 function getRecognitionConstructor() {
   if (typeof window === 'undefined') {
     return undefined;
@@ -57,6 +59,7 @@ export function useSpeechRecognition(language = 'zh-CN') {
   const manualStopRef = useRef(false);
   const autoRestartRef = useRef(false);
   const restartAttemptsRef = useRef(0);
+  const rotationTimeoutRef = useRef<number | null>(null);
   const runtimeStateRef = useRef<RuntimeState>('idle');
   const [runtimeState, setRuntimeState] = useState<RuntimeState>('idle');
   const [finalTranscript, setFinalTranscript] = useState('');
@@ -86,12 +89,45 @@ export function useSpeechRecognition(language = 'zh-CN') {
     recognition.continuous = true;
     recognition.maxAlternatives = 1;
 
+    const clearRotationTimeout = () => {
+      if (rotationTimeoutRef.current !== null) {
+        window.clearTimeout(rotationTimeoutRef.current);
+        rotationTimeoutRef.current = null;
+      }
+    };
+
+    const scheduleRotation = () => {
+      clearRotationTimeout();
+
+      if (!autoRestartRef.current || manualStopRef.current) {
+        return;
+      }
+
+      rotationTimeoutRef.current = window.setTimeout(() => {
+        if (
+          !recognitionRef.current ||
+          manualStopRef.current ||
+          !autoRestartRef.current ||
+          runtimeStateRef.current !== 'listening'
+        ) {
+          return;
+        }
+
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore restart edge cases from the browser engine.
+        }
+      }, RECOGNITION_ROTATE_MS);
+    };
+
     recognition.onstart = () => {
       restartAttemptsRef.current = 0;
       setNeedsManualResume(false);
 
       setRuntimeState('listening');
       setError('');
+      scheduleRotation();
     };
 
     recognition.onresult = (event) => {
@@ -114,6 +150,7 @@ export function useSpeechRecognition(language = 'zh-CN') {
 
       setInterimTranscript(nextInterim.trim());
       setError('');
+      scheduleRotation();
     };
 
     recognition.onerror = (event) => {
@@ -146,6 +183,7 @@ export function useSpeechRecognition(language = 'zh-CN') {
       }
 
       const mapped = mapSpeechError(event.error);
+      clearRotationTimeout();
 
       setRuntimeState(mapped.runtimeState);
       setError(mapped.message);
@@ -156,6 +194,7 @@ export function useSpeechRecognition(language = 'zh-CN') {
     };
 
     recognition.onend = () => {
+      clearRotationTimeout();
       const shouldRecover = autoRestartRef.current && !manualStopRef.current;
 
       if (manualStopRef.current) {
@@ -197,6 +236,7 @@ export function useSpeechRecognition(language = 'zh-CN') {
     recognitionRef.current = recognition;
 
     return () => {
+      clearRotationTimeout();
       recognition.abort();
       recognitionRef.current = null;
     };
@@ -246,6 +286,10 @@ export function useSpeechRecognition(language = 'zh-CN') {
     autoRestartRef.current = false;
     manualStopRef.current = true;
     setNeedsManualResume(false);
+    if (rotationTimeoutRef.current !== null) {
+      window.clearTimeout(rotationTimeoutRef.current);
+      rotationTimeoutRef.current = null;
+    }
     recognitionRef.current?.stop();
     setRuntimeState('idle');
   }, []);

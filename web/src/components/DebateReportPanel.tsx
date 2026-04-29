@@ -5,12 +5,6 @@ import {
   createRadarChartModel
 } from '../utils/reportCharts';
 import {
-  buildReportCoachingBuckets,
-  buildReportCoreClaims,
-  buildReportHighlightEvidence,
-  buildReportPhaseSummaries,
-  buildReportStyleProfiles,
-  buildReportTurningPointHighlights,
   formatReportGeneratedAt,
   reportPhaseLabel,
   reportSideLabel,
@@ -27,6 +21,38 @@ interface DebateReportPanelProps {
   isDownloading: boolean;
   onClose: () => void;
   onDownload: () => void | Promise<void>;
+}
+
+function oppositeSide(side: DebateSide): DebateSide {
+  return side === 'proposition' ? 'opposition' : 'proposition';
+}
+
+const KEY_ROUND_REASON_LABELS: Record<string, string> = {
+  high_heat: '高热交锋',
+  turning_point: '转折回合',
+  both: '转折兼高热'
+};
+
+function keyRoundReasonLabel(reason: string | undefined) {
+  const normalized = String(reason || '')
+    .trim()
+    .toLowerCase();
+
+  return KEY_ROUND_REASON_LABELS[normalized] || '关键回合';
+}
+
+function buildFallbackAdvice(report: DebateReport) {
+  const chunks = [
+    report.recommendations.slice(0, 2).join(' '),
+    report.recommendations.slice(2, 4).join(' '),
+    report.recommendations.slice(4).join(' ')
+  ];
+
+  return [
+    { id: 'fallback-advice-1', title: '策略使用', content: chunks[0] || '当前样本暂无策略建议。' },
+    { id: 'fallback-advice-2', title: '论证设计', content: chunks[1] || '当前样本暂无论证建议。' },
+    { id: 'fallback-advice-3', title: '表达呈现', content: chunks[2] || '当前样本暂无表达建议。' }
+  ];
 }
 
 export function DebateReportPanel({
@@ -92,6 +118,18 @@ export function DebateReportPanel({
     );
   }
 
+  const userOpponentSide = oppositeSide(report.userSide);
+  const radarChart = createRadarChartModel(report.scoreDimensions);
+  const momentumChart = createMomentumChartModel(report.processMoments);
+  const turningPointMarkers = createMomentumTurningPointMarkers(
+    momentumChart,
+    report.turningPoints.slice(0, 3).map((item) => ({
+      id: item.id,
+      markerLabel: '',
+      fromLabel: item.fromLabel,
+      toLabel: item.toLabel
+    }))
+  );
   const maxStrategyCount = report.strategies.reduce(
     (maxCount, strategy) => Math.max(maxCount, strategy.userCount, strategy.agentCount),
     1
@@ -100,26 +138,93 @@ export function DebateReportPanel({
     (maxCount, combo) => Math.max(maxCount, combo.totalCount),
     1
   );
-  const primaryClash = report.clashPoints[0];
-  const radarChart = createRadarChartModel(report.scoreDimensions);
-  const momentumChart = createMomentumChartModel(report.processMoments);
-  const coreClaims = buildReportCoreClaims(report);
-  const styleProfiles = buildReportStyleProfiles(report);
-  const turningPointHighlights = buildReportTurningPointHighlights(report);
-  const phaseSummaries = buildReportPhaseSummaries(report);
-  const turningPointMarkers = createMomentumTurningPointMarkers(momentumChart, turningPointHighlights);
-  const highlightEvidence = buildReportHighlightEvidence(report);
-  const coachingBuckets = buildReportCoachingBuckets(report);
-  const userStrongestDimension = [...report.scoreDimensions].sort(
-    (left, right) => right.userScore - left.userScore
-  )[0];
-  const agentStrongestDimension = [...report.scoreDimensions].sort(
-    (left, right) => right.agentScore - left.agentScore
-  )[0];
-  const closestDimension = [...report.scoreDimensions].sort(
-    (left, right) =>
-      Math.abs(left.userScore - left.agentScore) - Math.abs(right.userScore - right.agentScore)
-  )[0];
+  const clashSections = report.reportClashSections ?? [];
+  const coreClaims = report.reportCoreClaims ?? [];
+  const userClaims = coreClaims.filter((item) => item.side === report.userSide);
+  const agentClaims = coreClaims.filter((item) => item.side === userOpponentSide);
+  const stylePortrait = report.stylePortrait ?? {
+    title: '风格画像',
+    description: report.summary.styleNarrative || '当前样本暂无稳定风格描述。'
+  };
+  const sortedByUserScore = [...report.scoreDimensions].sort((left, right) => right.userScore - left.userScore);
+  const sortedByUserWeakest = [...report.scoreDimensions].sort((left, right) => left.userScore - right.userScore);
+  const sortedByAgentScore = [...report.scoreDimensions].sort((left, right) => right.agentScore - left.agentScore);
+  const sortedByAgentWeakest = [...report.scoreDimensions].sort((left, right) => left.agentScore - right.agentScore);
+  const sortedByGap = [...report.scoreDimensions].sort(
+    (left, right) => Math.abs(right.userScore - right.agentScore) - Math.abs(left.userScore - left.agentScore)
+  );
+  const sixdimSummary = report.sixdimSummary ?? {
+    userStrongest: {
+      label: '你方最强维度',
+      side: report.userSide,
+      sideLabel: reportSideLabel(report.userSide),
+      name: sortedByUserScore[0]?.label ?? '待补充',
+      score: sortedByUserScore[0]?.userScore ?? 0,
+      explanation: sortedByUserScore[0]?.userExplanation || sortedByUserScore[0]?.insight || '当前样本暂无稳定判断。'
+    },
+    userNeedsImprovement: {
+      label: '你方需补强维度',
+      side: report.userSide,
+      sideLabel: reportSideLabel(report.userSide),
+      name: sortedByUserWeakest[0]?.label ?? '待补充',
+      score: sortedByUserWeakest[0]?.userScore ?? 0,
+      explanation: sortedByUserWeakest[0]?.userExplanation || sortedByUserWeakest[0]?.insight || '当前样本暂无稳定判断。'
+    },
+    agentStrongest: {
+      label: '数字人最强维度',
+      side: userOpponentSide,
+      sideLabel: reportSideLabel(userOpponentSide),
+      name: sortedByAgentScore[0]?.label ?? '待补充',
+      score: sortedByAgentScore[0]?.agentScore ?? 0,
+      explanation: sortedByAgentScore[0]?.agentExplanation || sortedByAgentScore[0]?.insight || '当前样本暂无稳定判断。'
+    },
+    agentNeedsImprovement: {
+      label: '数字人需补强维度',
+      side: userOpponentSide,
+      sideLabel: reportSideLabel(userOpponentSide),
+      name: sortedByAgentWeakest[0]?.label ?? '待补充',
+      score: sortedByAgentWeakest[0]?.agentScore ?? 0,
+      explanation: sortedByAgentWeakest[0]?.agentExplanation || sortedByAgentWeakest[0]?.insight || '当前样本暂无稳定判断。'
+    },
+    largestGap: {
+      label: '双方差距最大的维度',
+      name: sortedByGap[0]?.label ?? '待补充',
+      userScore: sortedByGap[0]?.userScore ?? 0,
+      agentScore: sortedByGap[0]?.agentScore ?? 0,
+      gap: Math.abs((sortedByGap[0]?.userScore ?? 0) - (sortedByGap[0]?.agentScore ?? 0)),
+      explanation: sortedByGap[0]?.insight || '当前样本暂无稳定判断。'
+    }
+  };
+  const stageSummaryCards =
+    report.stageSummaryCards?.length
+      ? report.stageSummaryCards
+      : report.timeline.map((item, index) => ({
+        id: `timeline-summary-${index + 1}`,
+        stage: item.phase === 'freeDebate' ? 'free_debate' : item.phase,
+        label: item.label,
+        text: item.keyShift
+      }));
+  const keyRoundReviews =
+    report.keyRoundReviews?.length
+      ? report.keyRoundReviews
+      : report.turningPoints.slice(0, 3).map((item, index) => ({
+        id: item.id,
+        roundId: index + 1,
+        stage: item.phase,
+        stageLabel: reportPhaseLabel(item.phase),
+        selectionReason: item.title,
+        proSpeech: '',
+        conSpeech: '',
+        analysis: item.impact
+      }));
+  const finalSummaryAnalysis = report.finalSummaryAnalysis ?? {
+    fullSummary: report.summary.overallJudgement,
+    focusSide: report.summary.favoredSide,
+    advice: buildFallbackAdvice(report)
+  };
+  const finalAdvice = finalSummaryAnalysis.advice.length > 0 ? finalSummaryAnalysis.advice : buildFallbackAdvice(report);
+  const winnerText = report.winnerTag?.text ?? reportSideOutcome(report.summary.favoredSide);
+
   return (
     <div className={styles.overlay}>
       <section className={styles.panel}>
@@ -131,6 +236,9 @@ export function DebateReportPanel({
               <span className={styles.heroTag}>{formatReportGeneratedAt(report.generatedAt)}</span>
             </div>
             <h2 className={styles.title}>{report.topic}</h2>
+            <div className={styles.heroOutcomeRow}>
+              <span className={styles.heroOutcome}>{winnerText}</span>
+            </div>
           </div>
 
           <div className={styles.heroActions}>
@@ -143,52 +251,101 @@ export function DebateReportPanel({
           </div>
         </header>
 
+        <section className={styles.styleSpotlight}>
+          <div className={styles.styleSpotlightHead}>
+            <span className={styles.sectionEyebrow}>风格画像</span>
+            <span className={styles.heroPortraitTag}>{stylePortrait.title}</span>
+          </div>
+          <p className={styles.styleNarrative}>{stylePortrait.description}</p>
+        </section>
+
         <section className={styles.summaryGrid}>
           <article className={styles.summaryCard}>
-            <span className={styles.sectionEyebrow}>整体概览</span>
-            <strong>{reportSideOutcome(report.summary.favoredSide)}</strong>
-            <p>{report.summary.styleNarrative}</p>
-          </article>
-
-          <article className={styles.summaryCard}>
             <span className={styles.sectionEyebrow}>交锋焦点</span>
-            <strong>{primaryClash?.title.replace('之争', '') ?? '待补充'}</strong>
-            <p>{primaryClash?.summary ?? '这里展示整场辩论过程中交锋最集中的核心 clash point。'}</p>
+            <strong>{clashSections.length > 0 ? `本场主战场围绕 ${clashSections.length} 组关键分歧展开` : '当前样本暂无交锋焦点'}</strong>
+            <div className={styles.summarySectionBody}>
+              {clashSections.length > 0 ? (
+                clashSections.map((section) => (
+                  <article key={section.id} className={styles.clashSectionCard}>
+                    <div className={styles.clashSectionHead}>
+                      <span className={styles.sectionLabelBadge}>{section.title}</span>
+                      <span className={styles.scoreBadge}>{`${section.items.length} 个分歧点`}</span>
+                    </div>
+                    <div className={styles.clashTopicGrid}>
+                      {section.items.length > 0 ? (
+                        section.items.map((item, index) => (
+                          <div key={`${section.id}-${index}`} className={styles.clashTopicCard}>
+                            <span className={styles.topicBadge}>{item.topic || '核心分歧'}</span>
+                            <div className={`${styles.sideStatement} ${styles.warmStatement}`}>
+                              <span className={styles.statementLabel}>正方立场</span>
+                              <p>{item.pro || '待补充'}</p>
+                            </div>
+                            <div className={`${styles.sideStatement} ${styles.coolStatement}`}>
+                              <span className={styles.statementLabel}>反方立场</span>
+                              <p>{item.con || '待补充'}</p>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <p>该交锋点当前没有拆分子分歧。</p>
+                      )}
+                    </div>
+                  </article>
+                ))
+              ) : (
+                <p>后端生成后，这里会直接展示 output_clashpoints.json 中的 clash_points。</p>
+              )}
+            </div>
           </article>
 
           <article className={styles.summaryCard}>
             <span className={styles.sectionEyebrow}>核心主张</span>
-            <strong>{`围绕“${coreClaims.focusLabel}”的双方主张`}</strong>
-            <div className={styles.claimStack}>
-              <article className={styles.claimCard}>
-                <small>你方核心主张</small>
-                <p>{coreClaims.userClaim}</p>
+            <strong>从开篇到结辩的核心论证线</strong>
+            <div className={styles.claimsBoard}>
+              <article className={styles.claimEntry}>
+                <div className={styles.claimEntryHeader}>
+                  <span className={styles.sectionLabelBadge}>{`${reportSideLabel(report.userSide)}核心主张`}</span>
+                  <span className={styles.scoreBadge}>{`${userClaims.length} 条`}</span>
+                </div>
+                <div className={styles.summaryItemStack}>
+                  {userClaims.length > 0 ? (
+                    userClaims.map((item) => (
+                      <div key={item.id} className={`${styles.sideStatement} ${styles.warmStatement}`}>
+                        <div className={styles.claimEntryHeader}>
+                          <span className={styles.stageBadge}>{item.stageLabel}</span>
+                        </div>
+                        <p>{item.claim}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <p>当前样本暂无你方主张摘录。</p>
+                  )}
+                </div>
               </article>
-              <article className={styles.claimCard}>
-                <small>数字人核心主张</small>
-                <p>{coreClaims.agentClaim}</p>
+
+              <article className={styles.claimEntry}>
+                <div className={styles.claimEntryHeader}>
+                  <span className={styles.sectionLabelBadge}>{`${reportSideLabel(userOpponentSide)}核心主张`}</span>
+                  <span className={styles.scoreBadge}>{`${agentClaims.length} 条`}</span>
+                </div>
+                <div className={styles.summaryItemStack}>
+                  {agentClaims.length > 0 ? (
+                    agentClaims.map((item) => (
+                      <div key={item.id} className={`${styles.sideStatement} ${styles.coolStatement}`}>
+                        <div className={styles.claimEntryHeader}>
+                          <span className={styles.stageBadge}>{item.stageLabel}</span>
+                        </div>
+                        <p>{item.claim}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <p>当前样本暂无数字人主张摘录。</p>
+                  )}
+                </div>
               </article>
             </div>
           </article>
 
-          <article className={styles.summaryCard}>
-            <span className={styles.sectionEyebrow}>风格画像</span>
-            <strong>双方风格分区</strong>
-            <div className={styles.profileSplit}>
-              {styleProfiles.map((profile) => (
-                <article key={profile.title} className={styles.profileCard}>
-                  <small>{profile.title}</small>
-                  <div className={styles.focusPills}>
-                    {profile.labels.map((label) => (
-                      <span key={`${profile.title}-${label}`} className={styles.focusPill}>
-                        {label}
-                      </span>
-                    ))}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </article>
         </section>
 
         <div className={styles.sectionStack}>
@@ -201,11 +358,10 @@ export function DebateReportPanel({
             </div>
 
             <div className={styles.chartGrid}>
-              <article className={styles.chartCard}>
+              <article className={`${styles.chartCard} ${styles.radarCard}`}>
                 <div className={styles.chartHead}>
                   <div>
                     <strong>六维能力雷达图</strong>
-                    <span>越接近外圈，说明该维度表现越稳定</span>
                   </div>
                 </div>
 
@@ -278,36 +434,60 @@ export function DebateReportPanel({
                 </div>
               </article>
 
-              <article className={styles.chartCard}>
+              <article className={`${styles.chartCard} ${styles.notesCardSection}`}>
                 <div className={styles.chartHead}>
                   <div>
                     <strong>读图重点</strong>
-                    <span>先看最强点，再看最需要补练的位置</span>
                   </div>
                 </div>
 
                 <div className={styles.chartNotesStack}>
-                  <article className={styles.noteCard}>
-                    <span>你方最强维度</span>
-                    <strong className={styles.noteValue}>{userStrongestDimension?.label ?? '待补充'}</strong>
-                    <p>{userStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}</p>
-                  </article>
+                  <div className={styles.notesGrid}>
+                    <article className={styles.noteCard}>
+                      <div className={styles.noteTitleRow}>
+                        <span>{sixdimSummary.userStrongest.label}</span>
+                        <span className={styles.scoreBadge}>{`${sixdimSummary.userStrongest.score.toFixed(1)} / 5.0`}</span>
+                      </div>
+                      <strong className={styles.noteValue}>{sixdimSummary.userStrongest.name}</strong>
+                      <p>{sixdimSummary.userStrongest.explanation}</p>
+                    </article>
 
-                  <article className={styles.noteCard}>
-                    <span>数字人最强维度</span>
-                    <strong className={styles.noteValue}>{agentStrongestDimension?.label ?? '待补充'}</strong>
-                    <p>{agentStrongestDimension?.insight ?? '当前样本还不足以形成稳定判断。'}</p>
-                  </article>
+                    <article className={styles.noteCard}>
+                      <div className={styles.noteTitleRow}>
+                        <span>{sixdimSummary.userNeedsImprovement.label}</span>
+                        <span className={styles.scoreBadge}>{`${sixdimSummary.userNeedsImprovement.score.toFixed(1)} / 5.0`}</span>
+                      </div>
+                      <strong className={styles.noteValue}>{sixdimSummary.userNeedsImprovement.name}</strong>
+                      <p>{sixdimSummary.userNeedsImprovement.explanation}</p>
+                    </article>
 
-                  <article className={styles.noteCard}>
-                    <span>最胶着维度</span>
-                    <strong className={styles.noteValue}>{closestDimension?.label ?? '待补充'}</strong>
-                    <p>
-                      {closestDimension
-                        ? `你方 ${closestDimension.userScore} 分，数字人 ${closestDimension.agentScore} 分，说明这一维度最接近真实拉锯。`
-                        : '当前样本还不足以形成稳定判断。'}
-                    </p>
-                  </article>
+                    <article className={styles.noteCard}>
+                      <div className={styles.noteTitleRow}>
+                        <span>{sixdimSummary.agentStrongest.label}</span>
+                        <span className={styles.scoreBadge}>{`${sixdimSummary.agentStrongest.score.toFixed(1)} / 5.0`}</span>
+                      </div>
+                      <strong className={styles.noteValue}>{sixdimSummary.agentStrongest.name}</strong>
+                      <p>{sixdimSummary.agentStrongest.explanation}</p>
+                    </article>
+
+                    <article className={styles.noteCard}>
+                      <div className={styles.noteTitleRow}>
+                        <span>{sixdimSummary.agentNeedsImprovement.label}</span>
+                        <span className={styles.scoreBadge}>{`${sixdimSummary.agentNeedsImprovement.score.toFixed(1)} / 5.0`}</span>
+                      </div>
+                      <strong className={styles.noteValue}>{sixdimSummary.agentNeedsImprovement.name}</strong>
+                      <p>{sixdimSummary.agentNeedsImprovement.explanation}</p>
+                    </article>
+
+                    <article className={`${styles.noteCard} ${styles.noteCardWide}`}>
+                      <div className={styles.noteTitleRow}>
+                        <span>{sixdimSummary.largestGap.label}</span>
+                        <span className={styles.scoreBadge}>{`差距 ${sixdimSummary.largestGap.gap.toFixed(1)} 分`}</span>
+                      </div>
+                      <strong className={styles.noteValue}>{sixdimSummary.largestGap.name}</strong>
+                      <p>{sixdimSummary.largestGap.explanation}</p>
+                    </article>
+                  </div>
                 </div>
               </article>
             </div>
@@ -325,7 +505,6 @@ export function DebateReportPanel({
               <div className={styles.chartHead}>
                 <div>
                   <strong>阶段节奏曲线</strong>
-                  <span>柱体表示交锋热度，折线表示双方在开篇、自由辩各轮和总结阶段的控场力度，图中已标出转折点X</span>
                 </div>
               </div>
 
@@ -357,7 +536,6 @@ export function DebateReportPanel({
                     </g>
                   ))}
 
-
                   {turningPointMarkers.map((marker) => (
                     <line
                       key={`turning-guide-${marker.id}`}
@@ -368,6 +546,7 @@ export function DebateReportPanel({
                       className={styles.trendTurningGuide}
                     />
                   ))}
+
                   {momentumChart.points.map((point) => (
                     <g key={`bar-${point.label}`}>
                       <rect
@@ -401,22 +580,6 @@ export function DebateReportPanel({
                         y2={marker.guideY2}
                         className={styles.trendTurningStem}
                       />
-                      <rect
-                        x={marker.labelX}
-                        y={marker.labelY}
-                        width={marker.labelWidth}
-                        height={marker.labelHeight}
-                        rx={marker.labelHeight / 2}
-                        className={styles.trendTurningBadge}
-                      />
-                      <text
-                        x={marker.labelX + marker.labelWidth / 2}
-                        y={marker.labelY + 17}
-                        className={styles.trendTurningBadgeLabel}
-                        textAnchor="middle"
-                      >
-                        {marker.markerLabel}
-                      </text>
                       <circle cx={marker.x} cy={marker.y} r="7" className={styles.trendTurningDotOuter} />
                       <circle cx={marker.x} cy={marker.y} r="3.2" className={styles.trendTurningDotInner} />
                     </g>
@@ -455,28 +618,21 @@ export function DebateReportPanel({
               </div>
             </article>
 
-            {phaseSummaries.length > 0 ? (
+            {stageSummaryCards.length > 0 ? (
               <div className={styles.turningPointGrid}>
-                {phaseSummaries.map((summary) => (
+                {stageSummaryCards.map((summary) => (
                   <article key={summary.id} className={styles.turningPointCard}>
                     <div className={styles.phaseMeta}>
                       <span className={styles.turningPointBadge}>{summary.label}</span>
-                      <span className={styles.heroTag}>{reportSideOutcome(summary.favoredSide)}</span>
                     </div>
-                    <small className={styles.turningPointRange}>{summary.eyebrow}</small>
-                    <strong>{summary.title}</strong>
-                    <div className={styles.turningPointFacts}>
-                      <p>{summary.heatShiftLabel}</p>
-                      <p>{summary.focusShiftLabel}</p>
-                    </div>
-                    <small>{summary.explanation}</small>
+                    <p>{summary.text}</p>
                   </article>
                 ))}
               </div>
             ) : (
               <article className={styles.turningPointEmpty}>
                 <strong>当前样本里还没有形成完整阶段总结</strong>
-                <p>补充更多回合内容后，这里会按开篇陈词、自由辩论、总结陈词分别给出阶段复盘。</p>
+                <p>后端生成完成后，这里会按开篇陈词、自由辩论、总结陈词分别展示 output_stage_summary.json 的结果。</p>
               </article>
             )}
           </section>
@@ -485,21 +641,35 @@ export function DebateReportPanel({
             <div className={styles.blockHead}>
               <div>
                 <span className={styles.sectionEyebrow}>关键证据区</span>
-                <h3>关键转折证据</h3>
+                <h3>关键轮次复盘</h3>
               </div>
             </div>
 
-            <div className={styles.highlightEvidenceGrid}>
-              {highlightEvidence.map((item) => (
-                <article key={item.id} className={styles.evidenceCard}>
-                  <div className={styles.evidenceMeta}>
-                    <span>{item.impactLabel}</span>
-                    <span>
-                      {reportPhaseLabel(item.phase)} · {reportSideLabel(item.side)}
-                    </span>
+            <div className={styles.evidenceStack}>
+              {keyRoundReviews.map((item) => (
+                <article key={item.id} className={styles.turningPointCard}>
+                  <div className={styles.phaseMeta}>
+                    <div className={styles.phaseBadgeGroup}>
+                      <span className={styles.turningPointBadge}>{item.roundId > 0 ? `第${item.roundId}轮` : '关键轮次'}</span>
+                      <span className={styles.reasonBadge}>{keyRoundReasonLabel(item.selectionReason)}</span>
+                    </div>
+                    <span className={styles.heroTag}>{item.stageLabel}</span>
                   </div>
-                  <p>{item.excerpt}</p>
-                  <small>{item.explanation}</small>
+
+                  <div className={styles.inlineEvidenceGrid}>
+                    <article className={styles.inlineEvidenceCard}>
+                      <small>正方发言</small>
+                      <p>{item.proSpeech || '当前样本暂无正方摘录。'}</p>
+                    </article>
+                    <article className={styles.inlineEvidenceCard}>
+                      <small>反方发言</small>
+                      <p>{item.conSpeech || '当前样本暂无反方摘录。'}</p>
+                    </article>
+                  </div>
+
+                  <div className={styles.turningPointFacts}>
+                    <p>{item.analysis || '当前样本暂无关键轮次复盘。'}</p>
+                  </div>
                 </article>
               ))}
             </div>
@@ -509,51 +679,56 @@ export function DebateReportPanel({
             <div className={styles.blockHead}>
               <div>
                 <span className={styles.sectionEyebrow}>策略区</span>
-                <h3>策略对比与组合</h3>
+                <h3>策略命中与组合</h3>
               </div>
             </div>
 
             <div className={styles.strategyList}>
-              {report.strategies.map((strategy) => (
-                <article key={strategy.id} className={styles.strategyRow}>
-                  <div className={styles.strategyHead}>
-                    <span>{strategy.contrast}</span>
-                    <h3>{strategy.label}</h3>
-                  </div>
+              {report.strategies.map((strategy) => {
+                const usageDescription = strategy.usageDescription?.trim() || '当前样本暂无策略说明。';
 
-                  <div className={styles.strategyBars}>
-                    <div className={styles.strategyBarGroup}>
-                      <div className={styles.strategyMeta}>
-                        <strong>你方</strong>
-                        <span>{strategy.userCount}</span>
-                      </div>
-                      <div className={styles.strategyTrack}>
-                        <span
-                          className={styles.strategyUserFill}
-                          style={{ width: `${(strategy.userCount / maxStrategyCount) * 100}%` }}
-                        />
-                      </div>
-                      <p>{strategy.userSummary}</p>
+                return (
+                  <article key={strategy.id} className={styles.strategyRow}>
+                    <div className={styles.strategyHead}>
+                      <span>{strategy.contrast}</span>
+                      <h3>{strategy.label}</h3>
                     </div>
 
-                    <div className={styles.strategyBarGroup}>
-                      <div className={styles.strategyMeta}>
-                        <strong>数字人</strong>
-                        <span>{strategy.agentCount}</span>
+                    <div className={styles.strategyBars}>
+                      <div className={styles.strategyBarGroup}>
+                        <div className={styles.strategyMeta}>
+                          <strong>你方</strong>
+                          <span>{strategy.userCount}</span>
+                        </div>
+                        <div className={styles.strategyTrack}>
+                          <span
+                            className={styles.strategyUserFill}
+                            style={{ width: `${(strategy.userCount / maxStrategyCount) * 100}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className={styles.strategyTrack}>
-                        <span
-                          className={styles.strategyAgentFill}
-                          style={{ width: `${(strategy.agentCount / maxStrategyCount) * 100}%` }}
-                        />
-                      </div>
-                      <p>{strategy.agentSummary}</p>
-                    </div>
-                  </div>
 
-                  <p>{strategy.combinationHint}</p>
-                </article>
-              ))}
+                      <div className={styles.strategyBarGroup}>
+                        <div className={styles.strategyMeta}>
+                          <strong>数字人</strong>
+                          <span>{strategy.agentCount}</span>
+                        </div>
+                        <div className={styles.strategyTrack}>
+                          <span
+                            className={styles.strategyAgentFill}
+                            style={{ width: `${(strategy.agentCount / maxStrategyCount) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={styles.strategyUsage}>
+                      <span className={styles.sectionLabelBadge}>策略说明</span>
+                      <p>{usageDescription}</p>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
             <div className={styles.comboCloud}>
@@ -585,19 +760,14 @@ export function DebateReportPanel({
             <div className={styles.coachingLayout}>
               <article className={styles.coachingSummaryCard}>
                 <span className={styles.sectionEyebrow}>全场总结</span>
-                <strong>{report.summary.overallJudgement}</strong>
-                <p>{report.summary.decisiveShift}</p>
+                <strong>{finalSummaryAnalysis.fullSummary || report.summary.overallJudgement}</strong>
               </article>
 
               <div className={styles.coachingGrid}>
-                {coachingBuckets.map((bucket) => (
-                  <article key={bucket.id} className={styles.coachingCard}>
-                    <span className={styles.sectionEyebrow}>{bucket.title}</span>
-                    <ul className={styles.bucketList}>
-                      {bucket.items.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
+                {finalAdvice.map((item) => (
+                  <article key={item.id} className={styles.coachingCard}>
+                    <span className={styles.sectionEyebrow}>{item.title}</span>
+                    <p>{item.content}</p>
                   </article>
                 ))}
               </div>

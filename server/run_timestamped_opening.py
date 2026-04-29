@@ -17,7 +17,7 @@ from speech_tools.speech_io import synthesize_text_to_audio
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-OPENING_AGENT_DIR = PROJECT_ROOT / "开篇立论系统" / "debate_opening_agent"
+OPENING_AGENT_DIR = PROJECT_ROOT / "opening_statement_system" / "debate_opening_agent"
 
 import sys
 
@@ -213,7 +213,7 @@ def _run_opening_pipeline(
     logger.write(f"Audio saved: {audio_result.wav_path}")
 
     logger.write("Starting speaking video rendering.")
-    speaking_source = VIDEOS_DIR / "speaking.mp4"
+    speaking_source = VIDEOS_DIR / "dalispeaking.mp4"
     rendered_video_path = attempt_dir / f"opening_video_{_timestamp()}.mp4"
     create_duration_matched_speaking_video(
         source_video_path=speaking_source,

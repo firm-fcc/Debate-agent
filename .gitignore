@@ -1,3 +1,73 @@
-node_modules
-dist
-.vscode
+# Python
+.venv/
+server/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Logs and diagnostics
+*.log
+logs/
+*.tmp
+*.temp
+
+# Local input corpora and generated debate data
+local_debate_input_text/
+debate_input_text/
+temp/
+
+# Backend runtime output
+server/integrated_debate_app/runtime/
+server/free_debate_system/sessions/
+server/free_debate_system/argument.json
+server/free_debate_system/argument_selection_manifest.json
+server/free_debate_system/sample_output.json
+server/free_debate_system/sample_diagnostics.json
+server/free_debate_system/sample_turn_output.json
+server/free_debate_system/sample_turn_diagnostics.json
+server/tactical_analysis/output_*.json
+server/tactical_analysis/*.log
+
+# Legacy root-level backend artifact paths
+integrated_debate_app/runtime/
+free_debate_system/sessions/
+free_debate_system/argument.json
+free_debate_system/argument_selection_manifest.json
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+web/node_modules/
+web/dist/
+web/.npm-cache/
+web/*.tsbuildinfo
+*.tsbuildinfo
+
+# Local secrets and machine-specific config
+.env
+.env.*
+!.env.example
+!**/.env.example
+server/free_debate_system/config.local.json
+server/closing_statement_system/model_config.json
+server/tactical_analysis/model_config.json
+server/tactical_analysis/tactical_config.json
+server/opening_statement_system/debate_opening_agent/.env
+
+# Legacy root-level local config paths
+free_debate_system/config.local.json
+closing_statement_system/model_config.json
+tactical_analysis/model_config.json
+tactical_analysis/tactical_config.json
+opening_statement_system/debate_opening_agent/.env
+
+# Editor settings
+.vscode/
+.DS_Store
+Thumbs.db

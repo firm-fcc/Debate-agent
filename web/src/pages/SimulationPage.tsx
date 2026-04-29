@@ -1,22 +1,19 @@
-import { FormEvent, startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { DebateReportPanel } from '../components/DebateReportPanel';
 import { useAppContext } from '../context/AppContext';
+import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { useCameraPreview } from '../hooks/useCameraPreview';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
-import {
-  downloadDebateReportPdf,
-  generateDebateReport,
-  pollDebateReport
-} from '../services/reportService';
-import { simulateDebateTurn } from '../services/simulationService';
+import { simulateDebateTurn, transcribeUserAudio } from '../services/simulationService';
 import {
   DebateMessage,
+  DebateOpeningResult,
   DebateReport,
   DebateReportRequest,
   DebateReportStatus,
   DebateSide,
+  DebateTurnMedia,
   MatchSetup,
   SimulationPhase,
   SimulationSessionState,
@@ -25,6 +22,11 @@ import {
 import { createId } from '../utils/id';
 import { openPermissionSettings } from '../utils/openPermissionSettings';
 import styles from './SimulationPage.module.css';
+
+const DebateReportPanel = lazy(async () => {
+  const module = await import('../components/DebateReportPanel');
+  return { default: module.DebateReportPanel };
+});
 
 const ROUND_DURATIONS = {
   opening: 3 * 60 * 1000,
@@ -66,8 +68,21 @@ const MIC_STATE_LABELS = {
 
 const TIMER_TICK_MS = 1000;
 const ACTION_COOLDOWN_MS = 400;
+const AGENT_AUDIO_READY_TIMEOUT_MS = 1_800;
+const FALLBACK_SILENT_VIDEO_URL = '/avatar-assets/dalisilent.mp4';
+const FALLBACK_SPEAKING_VIDEO_URL = '/avatar-assets/dalispeaking.mp4';
+const SILENT_AUDIO_DATA_URL =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+const BENIGN_MEDIA_ERROR_PATTERNS = [
+  /paused to save power/i,
+  /background media/i,
+  /interrupted by a call to pause/i,
+  /the play\(\) request was interrupted/i
+];
 
 type ActiveSimulationPhase = Exclude<SimulationPhase, 'completed'>;
+type AvatarState = 'idle' | 'listening' | 'thinking' | 'speaking';
+type AvatarVideoMode = 'silent' | 'speaking';
 type PauseState = 'none' | 'prestart' | 'confirmDialog';
 type PendingAction = 'restart' | 'backToSetup' | 'exit' | null;
 
@@ -80,6 +95,8 @@ interface AgentStreamState {
   fullText: string;
   pointer: number;
   stepSize: number;
+  startedAt: number;
+  durationMs: number;
   turnIndex: number;
   message: DebateMessage;
 }
@@ -89,6 +106,17 @@ interface ConfirmDialogState {
   title: string;
   description: string;
   confirmLabel: string;
+}
+
+interface BackendSessionState {
+  sessionId: string;
+  openingResult: DebateOpeningResult | null;
+}
+
+type BackendTranscriptionState = 'idle' | 'recording' | 'transcribing';
+
+async function loadReportService() {
+  return import('../services/reportService');
 }
 
 function getOppositeSide(side: DebateSide): DebateSide {
@@ -109,6 +137,48 @@ function formatClock(ms: number) {
   const seconds = totalSeconds % 60;
 
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
+function createFallbackAgentMedia(): DebateTurnMedia {
+  return {
+    stage: {
+      silentVideoUrl: FALLBACK_SILENT_VIDEO_URL,
+      speakingVideoUrl: FALLBACK_SPEAKING_VIDEO_URL,
+      speakingVideoLoop: true
+    },
+    video: {
+      available: true,
+      videoUrl: FALLBACK_SPEAKING_VIDEO_URL,
+      sourceAssetUrl: FALLBACK_SPEAKING_VIDEO_URL,
+      generated: false
+    }
+  };
+}
+
+function resolveSilentVideoUrl(media?: DebateTurnMedia | null) {
+  return media?.stage?.silentVideoUrl || media?.video?.sourceAssetUrl || FALLBACK_SILENT_VIDEO_URL;
+}
+
+function resolveSpeakingVideoUrl(media?: DebateTurnMedia | null) {
+  return media?.stage?.speakingVideoUrl || media?.video?.videoUrl || FALLBACK_SPEAKING_VIDEO_URL;
+}
+
+function resolveSpeakingAudioUrl(media?: DebateTurnMedia | null) {
+  return media?.audio?.wavUrl || null;
+}
+
+function getMeaningfulMediaError(error: unknown) {
+  const message = error instanceof Error ? error.message.trim() : '';
+
+  if (!message) {
+    return '';
+  }
+
+  if (BENIGN_MEDIA_ERROR_PATTERNS.some((pattern) => pattern.test(message))) {
+    return '';
+  }
+
+  return message;
 }
 
 async function requestMicrophonePermission() {
@@ -316,6 +386,14 @@ export function SimulationPage() {
     disableCamera
   } = useCameraPreview();
   const {
+    isSupported: isRecorderSupported,
+    isRecording: isRecorderRecording,
+    error: recorderError,
+    startRecording,
+    stopRecording,
+    abortRecording
+  } = useAudioRecorder();
+  const {
     supportState,
     runtimeState: micRuntimeState,
     isListening,
@@ -336,11 +414,17 @@ export function SimulationPage() {
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [runtimeError, setRuntimeError] = useState('');
   const [messages, setMessages] = useState<DebateMessage[]>([]);
+  const [backendSession, setBackendSession] = useState<BackendSessionState | null>(null);
+  const [backendTranscriptionState, setBackendTranscriptionState] =
+    useState<BackendTranscriptionState>('idle');
   const [session, setSession] = useState<RunningSimulationState | null>(null);
   const [pauseState, setPauseState] = useState<PauseState>('none');
   const [liveAgentTranscript, setLiveAgentTranscript] = useState('');
-  const [avatarState, setAvatarState] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>(
-    'idle'
+  const [avatarState, setAvatarState] = useState<AvatarState>('idle');
+  const [activeAgentMedia, setActiveAgentMedia] = useState<DebateTurnMedia | null>(null);
+  const [avatarMediaError, setAvatarMediaError] = useState('');
+  const [isPageVisible, setIsPageVisible] = useState(
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
   );
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [reportStatus, setReportStatus] = useState<DebateReportStatus>('idle');
@@ -350,22 +434,35 @@ export function SimulationPage() {
   const [isReportDownloading, setIsReportDownloading] = useState(false);
 
   const pendingTimeoutsRef = useRef<number[]>([]);
+  const messagesRef = useRef<DebateMessage[]>([]);
+  const backendSessionRef = useRef<BackendSessionState | null>(null);
   const sessionRef = useRef<RunningSimulationState | null>(null);
   const cameraEnabledRef = useRef(isCameraEnabled);
   const isTransitioningRef = useRef(false);
   const chatStreamRef = useRef<HTMLDivElement | null>(null);
+  const avatarVideoRef = useRef<HTMLVideoElement | null>(null);
+  const agentAudioRef = useRef<HTMLAudioElement | null>(null);
   const shouldStickChatRef = useRef(true);
   const actionLockRef = useRef<Record<string, number>>({});
   const actionInFlightRef = useRef<Set<string>>(new Set());
   const pauseStateRef = useRef<PauseState>('none');
+  const avatarStateRef = useRef<AvatarState>('idle');
+  const avatarVideoModeRef = useRef<AvatarVideoMode>('silent');
+  const avatarVideoFallbackUrlRef = useRef<string | null>(FALLBACK_SILENT_VIDEO_URL);
+  const avatarVideoPreloadRef = useRef<HTMLVideoElement | null>(null);
+  const avatarVideoPreloadUrlRef = useRef<string | null>(null);
+  const pageVisibleRef = useRef(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
+  const backendTranscriptionStateRef = useRef<BackendTranscriptionState>('idle');
   const resumeUserTurnRef = useRef(false);
   const agentStreamStateRef = useRef<AgentStreamState | null>(null);
   const agentRequestTurnRef = useRef<number | null>(null);
+  const activeAgentMediaRef = useRef<DebateTurnMedia | null>(null);
   const reportJobIdRef = useRef<string | null>(null);
   const reportGenerationTokenRef = useRef(0);
   const reportCompletionKeyRef = useRef<string | null>(null);
   const skipNextUserAutoStartRef = useRef(false);
   const userListenKickAtRef = useRef(0);
+  const finalizeUserTurnInFlightRef = useRef(false);
 
   useEffect(() => {
     dispatch({ type: 'setMode', payload: 'simulation' });
@@ -376,8 +473,71 @@ export function SimulationPage() {
   }, [session]);
 
   useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    backendSessionRef.current = backendSession;
+  }, [backendSession]);
+
+  useEffect(() => {
     pauseStateRef.current = pauseState;
   }, [pauseState]);
+
+  useEffect(() => {
+    avatarStateRef.current = avatarState;
+  }, [avatarState]);
+
+  useEffect(() => {
+    backendTranscriptionStateRef.current = backendTranscriptionState;
+  }, [backendTranscriptionState]);
+
+  useEffect(() => {
+    activeAgentMediaRef.current = activeAgentMedia;
+  }, [activeAgentMedia]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    const preloadVideo = document.createElement('video');
+    preloadVideo.preload = 'auto';
+    preloadVideo.muted = true;
+    preloadVideo.playsInline = true;
+    avatarVideoPreloadRef.current = preloadVideo;
+
+    return () => {
+      preloadVideo.removeAttribute('src');
+      preloadVideo.load();
+      avatarVideoPreloadRef.current = null;
+      avatarVideoPreloadUrlRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const visible = document.visibilityState === 'visible';
+      pageVisibleRef.current = visible;
+      setIsPageVisible(visible);
+
+      if (visible) {
+        if (sessionRef.current && pauseStateRef.current === 'none' && avatarStateRef.current !== 'speaking') {
+          showThinkingAvatar(activeAgentMediaRef.current);
+        }
+        return;
+      }
+
+      if (avatarVideoModeRef.current === 'silent') {
+        avatarVideoRef.current?.pause();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     cameraEnabledRef.current = isCameraEnabled;
@@ -396,11 +556,11 @@ export function SimulationPage() {
       current
         ? {
           ...current,
-          isMicOpen: current.activeOwner === 'user' && isListening
+          isMicOpen: current.activeOwner === 'user' && (isListening || isRecorderRecording)
         }
         : current
     );
-  }, [isListening]);
+  }, [isListening, isRecorderRecording]);
 
   useEffect(() => {
     const chatStream = chatStreamRef.current;
@@ -420,6 +580,13 @@ export function SimulationPage() {
     const intervalId = window.setInterval(() => {
       setSession((current) => {
         if (!current || current.phase === 'completed') {
+          return current;
+        }
+
+        const shouldTickCurrentTurn =
+          current.activeOwner !== 'agent' || avatarStateRef.current === 'speaking';
+
+        if (!shouldTickCurrentTurn) {
           return current;
         }
 
@@ -451,6 +618,14 @@ export function SimulationPage() {
   }, [session?.turnIndex, session?.phase, pauseState]);
 
   useEffect(() => {
+    if (!session || pauseState === 'confirmDialog' || avatarState === 'speaking') {
+      return;
+    }
+
+    showThinkingAvatar(activeAgentMediaRef.current);
+  }, [avatarState, pauseState, session?.activeOwner, session?.phase, session?.turnIndex]);
+
+  useEffect(() => {
     if (!session || session.phase === 'completed' || pauseState !== 'none') {
       return;
     }
@@ -462,7 +637,7 @@ export function SimulationPage() {
       setAvatarState('listening');
       setLiveAgentTranscript('');
 
-      if (supportState === 'unsupported') {
+      if (supportState === 'unsupported' && !isRecorderSupported) {
         setRuntimeError('当前浏览器不支持 Web Speech API，请使用最新版 Edge 或 Chrome');
         return;
       }
@@ -479,12 +654,7 @@ export function SimulationPage() {
         resetTranscript();
       }
 
-      queueTimeout(() => {
-        void startListening({
-          autoRestart: true,
-          clearTranscript: !shouldResume
-        });
-      }, 140);
+      void beginUserTurnCapture(!shouldResume);
       return;
     }
 
@@ -498,6 +668,7 @@ export function SimulationPage() {
       session.activeOwner !== 'user' ||
       pauseState !== 'none' ||
       supportState === 'unsupported' ||
+      backendTranscriptionState !== 'idle' ||
       isListening ||
       micRuntimeState === 'blocked' ||
       micRuntimeState === 'error'
@@ -506,7 +677,8 @@ export function SimulationPage() {
     }
 
     const elapsed = Date.now() - userListenKickAtRef.current;
-    const delayMs = elapsed >= 640 ? 180 : 640 - elapsed;
+    const delayMs =
+      userListenKickAtRef.current <= 0 ? 0 : elapsed >= 240 ? 0 : 240 - elapsed;
 
     const timeoutId = window.setTimeout(() => {
       userListenKickAtRef.current = Date.now();
@@ -519,7 +691,35 @@ export function SimulationPage() {
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [session?.turnIndex, session?.activeOwner, session?.phase, pauseState, supportState, isListening, micRuntimeState]);
+  }, [backendTranscriptionState, session?.turnIndex, session?.activeOwner, session?.phase, pauseState, supportState, isListening, micRuntimeState]);
+
+  useEffect(() => {
+    if (
+      !session ||
+      session.phase === 'completed' ||
+      session.activeOwner !== 'user' ||
+      pauseState !== 'none' ||
+      backendTranscriptionState !== 'idle' ||
+      supportState === 'unsupported' ||
+      isListening ||
+      !isRecorderSupported ||
+      (micRuntimeState !== 'blocked' && micRuntimeState !== 'error')
+    ) {
+      return;
+    }
+
+    void beginBackendTranscriptionCapture(false);
+  }, [
+    backendTranscriptionState,
+    isListening,
+    isRecorderSupported,
+    micRuntimeState,
+    pauseState,
+    session?.activeOwner,
+    session?.phase,
+    session?.turnIndex,
+    supportState
+  ]);
 
   useEffect(() => {
     if (
@@ -533,7 +733,7 @@ export function SimulationPage() {
     }
 
     if (session.activeOwner === 'user') {
-      finalizeUserTurn();
+      void finalizeUserTurn();
       return;
     }
 
@@ -563,6 +763,7 @@ export function SimulationPage() {
 
     void (async () => {
       try {
+        const { generateDebateReport, pollDebateReport } = await loadReportService();
         const job = await generateDebateReport(request);
 
         if (token !== reportGenerationTokenRef.current) {
@@ -599,9 +800,11 @@ export function SimulationPage() {
   useEffect(() => {
     return () => {
       clearPendingTimeouts();
+      abortRecording();
       stopListening();
+      stopAgentMedia(true);
     };
-  }, [stopListening]);
+  }, [abortRecording, stopListening]);
 
   function clearPendingTimeouts() {
     pendingTimeoutsRef.current.forEach((timeoutId) => {
@@ -610,9 +813,370 @@ export function SimulationPage() {
     pendingTimeoutsRef.current = [];
   }
 
+  function replaceMessages(nextMessages: DebateMessage[]) {
+    messagesRef.current = nextMessages;
+    setMessages(nextMessages);
+  }
+
+  function appendMessage(message: DebateMessage) {
+    const nextMessages = [...messagesRef.current, message];
+    messagesRef.current = nextMessages;
+    setMessages(nextMessages);
+  }
+
   function queueTimeout(callback: () => void, delay: number) {
     const timeoutId = window.setTimeout(callback, delay);
     pendingTimeoutsRef.current.push(timeoutId);
+  }
+
+  async function unlockAgentAudioOnUserGesture() {
+    const audioElement = agentAudioRef.current;
+
+    if (!audioElement) {
+      return;
+    }
+
+    const previousVolume = audioElement.volume;
+
+    try {
+      audioElement.pause();
+      audioElement.volume = 0;
+      audioElement.src = SILENT_AUDIO_DATA_URL;
+      audioElement.load();
+      await audioElement.play();
+      audioElement.pause();
+      audioElement.currentTime = 0;
+      delete audioElement.dataset.sourceUrl;
+      audioElement.removeAttribute('src');
+      audioElement.load();
+    } catch {
+      // Some browsers still refuse the warm-up; the real play path will show the useful error.
+    } finally {
+      audioElement.volume = previousVolume;
+    }
+  }
+
+  function stopAgentMedia(clearSource = false) {
+    const audioElement = agentAudioRef.current;
+    const videoElement = avatarVideoRef.current;
+
+    if (audioElement) {
+      audioElement.onended = null;
+      audioElement.pause();
+      audioElement.currentTime = 0;
+
+      if (clearSource) {
+        delete audioElement.dataset.sourceUrl;
+        audioElement.removeAttribute('src');
+        audioElement.load();
+      }
+    }
+
+    if (videoElement) {
+      videoElement.onerror = null;
+      videoElement.pause();
+      videoElement.currentTime = 0;
+
+      if (clearSource) {
+        delete videoElement.dataset.sourceUrl;
+        videoElement.removeAttribute('src');
+        videoElement.load();
+      }
+    }
+  }
+
+  function preloadAvatarVideo(url: string | null | undefined) {
+    const preloadVideo = avatarVideoPreloadRef.current;
+
+    if (!preloadVideo || !url || avatarVideoPreloadUrlRef.current === url) {
+      return;
+    }
+
+    avatarVideoPreloadUrlRef.current = url;
+    preloadVideo.src = url;
+    preloadVideo.load();
+  }
+
+  function waitForMediaReady(element: HTMLMediaElement, timeoutMs = AGENT_AUDIO_READY_TIMEOUT_MS) {
+    if (element.readyState >= element.HAVE_CURRENT_DATA) {
+      return Promise.resolve(true);
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      let timeoutId: number | null = null;
+      const finish = (ready: boolean) => {
+        if (settled) {
+          return;
+        }
+
+        settled = true;
+        element.removeEventListener('loadeddata', handleReady);
+        element.removeEventListener('canplay', handleReady);
+        element.removeEventListener('error', handleError);
+        if (timeoutId !== null) {
+          window.clearTimeout(timeoutId);
+        }
+        resolve(ready);
+      };
+      const handleReady = () => finish(true);
+      const handleError = () => finish(false);
+
+      element.addEventListener('loadeddata', handleReady, { once: true });
+      element.addEventListener('canplay', handleReady, { once: true });
+      element.addEventListener('error', handleError, { once: true });
+      timeoutId = window.setTimeout(() => finish(false), timeoutMs);
+    });
+  }
+
+  function preloadAgentAudio(url: string | null | undefined) {
+    const audioElement = agentAudioRef.current;
+
+    if (!audioElement || !url || audioElement.dataset.sourceUrl === url) {
+      return;
+    }
+
+    audioElement.pause();
+    audioElement.currentTime = 0;
+    audioElement.preload = 'auto';
+    audioElement.dataset.sourceUrl = url;
+    audioElement.src = url;
+    audioElement.load();
+  }
+
+  async function playAvatarVideo(
+    url: string | null | undefined,
+    options: {
+      loop: boolean;
+      mode: AvatarVideoMode;
+      fallbackUrl?: string | null;
+    }
+  ) {
+    const videoElement = avatarVideoRef.current;
+
+    if (!videoElement || !url) {
+      return false;
+    }
+
+    setAvatarMediaError('');
+    avatarVideoModeRef.current = options.mode;
+    avatarVideoFallbackUrlRef.current = options.fallbackUrl ?? null;
+    videoElement.pause();
+    videoElement.loop = options.loop;
+    videoElement.muted = true;
+    videoElement.playsInline = true;
+    videoElement.onerror = () => {
+      const fallbackUrl = avatarVideoFallbackUrlRef.current;
+
+      if (!fallbackUrl || fallbackUrl === url) {
+        setAvatarMediaError('数字人视频资源加载失败');
+        return;
+      }
+
+      avatarVideoFallbackUrlRef.current = null;
+      void playAvatarVideo(fallbackUrl, {
+        loop: options.loop,
+        mode: options.mode
+      });
+    };
+    const shouldReload = videoElement.dataset.sourceUrl !== url;
+
+    if (shouldReload) {
+      videoElement.dataset.sourceUrl = url;
+      videoElement.src = url;
+      videoElement.preload = 'auto';
+      videoElement.load();
+    } else if (options.mode === 'speaking') {
+      try {
+        videoElement.currentTime = 0;
+      } catch {
+        // Ignore seek failures while metadata is still settling.
+      }
+    }
+
+    if (!pageVisibleRef.current && options.mode === 'silent') {
+      return true;
+    }
+
+    try {
+      await videoElement.play();
+      return true;
+    } catch (error) {
+      const meaningfulError = getMeaningfulMediaError(error);
+      if (meaningfulError) {
+        setAvatarMediaError(meaningfulError);
+      }
+      return false;
+    }
+  }
+
+  function finalizeStreamedAgentTurn(turnIndex: number) {
+    const currentStream = agentStreamStateRef.current;
+
+    if (!currentStream || currentStream.turnIndex !== turnIndex) {
+      return;
+    }
+
+    appendMessage(currentStream.message);
+    setLiveAgentTranscript('');
+    agentStreamStateRef.current = null;
+    setAvatarState('idle');
+    stopAgentMedia();
+    queueTimeout(() => {
+      if (sessionRef.current?.turnIndex === turnIndex) {
+        advanceToNextTurn();
+      }
+    }, 180);
+  }
+
+  async function playAgentAudio(url: string | null | undefined, turnIndex?: number) {
+    const audioElement = agentAudioRef.current;
+
+    if (!audioElement || !url) {
+      return false;
+    }
+
+    setAvatarMediaError('');
+    audioElement.pause();
+    audioElement.currentTime = 0;
+    audioElement.onended = () => {
+      if (turnIndex === undefined) {
+        return;
+      }
+
+      const currentStream = agentStreamStateRef.current;
+
+      if (!currentStream || currentStream.turnIndex !== turnIndex) {
+        return;
+      }
+
+      setLiveAgentTranscript(currentStream.fullText);
+      finalizeStreamedAgentTurn(turnIndex);
+    };
+    if (audioElement.dataset.sourceUrl !== url) {
+      preloadAgentAudio(url);
+    }
+
+    await waitForMediaReady(audioElement);
+    audioElement.currentTime = 0;
+
+    try {
+      await audioElement.play();
+      return true;
+    } catch (error) {
+      const meaningfulError = getMeaningfulMediaError(error);
+      if (meaningfulError) {
+        setAvatarMediaError(meaningfulError);
+      }
+      return false;
+    }
+  }
+
+  function showThinkingAvatar(media?: DebateTurnMedia | null) {
+    const nextMedia = media ?? createFallbackAgentMedia();
+    const silentVideoUrl = resolveSilentVideoUrl(nextMedia);
+    const speakingVideoUrl = resolveSpeakingVideoUrl(nextMedia);
+    const speakingAudioUrl = resolveSpeakingAudioUrl(nextMedia);
+    setActiveAgentMedia(nextMedia);
+    preloadAvatarVideo(speakingVideoUrl);
+    preloadAgentAudio(speakingAudioUrl);
+    void playAvatarVideo(silentVideoUrl, {
+      loop: true,
+      mode: 'silent',
+      fallbackUrl: FALLBACK_SILENT_VIDEO_URL
+    });
+  }
+
+  async function showSpeakingAvatar(media?: DebateTurnMedia | null, turnIndex?: number) {
+    const nextMedia = media ?? activeAgentMediaRef.current ?? createFallbackAgentMedia();
+    const speakingVideoUrl = resolveSpeakingVideoUrl(nextMedia);
+    const speakingFallbackUrl = nextMedia.video?.sourceAssetUrl || FALLBACK_SPEAKING_VIDEO_URL;
+    const audioUrl = resolveSpeakingAudioUrl(nextMedia);
+    setActiveAgentMedia(nextMedia);
+    preloadAvatarVideo(speakingVideoUrl);
+
+    if (audioUrl) {
+      preloadAgentAudio(audioUrl);
+      if (agentAudioRef.current) {
+        await waitForMediaReady(agentAudioRef.current);
+      }
+      const audioStarted = await playAgentAudio(audioUrl, turnIndex);
+      void playAvatarVideo(speakingVideoUrl, {
+        loop: Boolean(nextMedia.stage?.speakingVideoLoop),
+        mode: 'speaking',
+        fallbackUrl: speakingFallbackUrl
+      });
+      return audioStarted;
+    }
+
+    return playAvatarVideo(speakingVideoUrl, {
+      loop: Boolean(nextMedia.stage?.speakingVideoLoop),
+      mode: 'speaking',
+      fallbackUrl: speakingFallbackUrl
+    });
+  }
+
+  async function beginBackendTranscriptionCapture(clearTranscriptForNewTurn: boolean) {
+    if (!isRecorderSupported) {
+      setRuntimeError('当前浏览器既不支持实时转写，也不支持录音兜底。');
+      return false;
+    }
+
+    if (clearTranscriptForNewTurn) {
+      resetTranscript();
+    }
+
+    setRuntimeError('');
+    stopListening();
+    const started = await startRecording();
+
+    if (!started) {
+      setRuntimeError(recorderError || '后端转写录音启动失败。');
+      setBackendTranscriptionState('idle');
+      return false;
+    }
+
+    userListenKickAtRef.current = Date.now();
+    setBackendTranscriptionState('recording');
+    return true;
+  }
+
+  async function beginUserTurnCapture(clearTranscriptForNewTurn: boolean) {
+    const shouldStartBackendRecorder =
+      sessionRef.current?.phase === 'freeDebate' && isRecorderSupported;
+    let backendStarted = false;
+    let speechStarted = false;
+
+    if (shouldStartBackendRecorder) {
+      backendStarted = await beginBackendTranscriptionCapture(clearTranscriptForNewTurn);
+    }
+
+    if (supportState !== 'unsupported') {
+      const started = await startListening({
+        autoRestart: true,
+        clearTranscript: clearTranscriptForNewTurn && !backendStarted
+      });
+
+      if (started) {
+        speechStarted = true;
+        userListenKickAtRef.current = Date.now();
+        if (!backendStarted) {
+          setBackendTranscriptionState('idle');
+        }
+      }
+    }
+
+    if (backendStarted || speechStarted) {
+      return true;
+    }
+
+    return beginBackendTranscriptionCapture(clearTranscriptForNewTurn);
+  }
+
+  function cleanupUserCapture() {
+    stopListening();
+    abortRecording();
+    setBackendTranscriptionState('idle');
   }
 
   function runGuarded(actionKey: string, handler: () => void | Promise<void>) {
@@ -661,17 +1225,21 @@ export function SimulationPage() {
 
   function resetSimulationState() {
     clearPendingTimeouts();
-    stopListening();
+    cleanupUserCapture();
+    stopAgentMedia(true);
     disableCamera();
     resetTranscript();
     setLiveAgentTranscript('');
-    setMessages([]);
+    replaceMessages([]);
+    setBackendSession(null);
     setRuntimeError('');
     setSetupNotice('');
     setIsAuthorizing(false);
     setPauseState('none');
     setConfirmDialog(null);
     setAvatarState('idle');
+    setActiveAgentMedia(null);
+    setAvatarMediaError('');
     setSession(null);
     resetReportState();
     shouldStickChatRef.current = true;
@@ -679,6 +1247,7 @@ export function SimulationPage() {
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
     userListenKickAtRef.current = 0;
+    finalizeUserTurnInFlightRef.current = false;
   }
 
   function startMatch(setup: MatchSetup) {
@@ -688,20 +1257,28 @@ export function SimulationPage() {
     };
 
     clearPendingTimeouts();
-    stopListening();
+    cleanupUserCapture();
+    stopAgentMedia(true);
     resetTranscript();
-    setMessages([]);
+    replaceMessages([]);
     setLiveAgentTranscript('');
     setRuntimeError('');
     setSetupError('');
     setConfirmDialog(null);
     setAvatarState('idle');
+    setActiveAgentMedia(null);
+    setAvatarMediaError('');
     resetReportState();
+    setBackendSession({
+      sessionId: createId('session'),
+      openingResult: null
+    });
     shouldStickChatRef.current = true;
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
     userListenKickAtRef.current = 0;
+    finalizeUserTurnInFlightRef.current = false;
     setPauseState('prestart');
     setSession(
       createRunningState(setup, 'opening', 'proposition', initialBank, 1, cameraEnabledRef.current)
@@ -710,15 +1287,18 @@ export function SimulationPage() {
 
   function completeMatch() {
     clearPendingTimeouts();
-    stopListening();
+    cleanupUserCapture();
+    stopAgentMedia(true);
     resetTranscript();
     setLiveAgentTranscript('');
     setConfirmDialog(null);
     setPauseState('none');
     setAvatarState('idle');
+    setActiveAgentMedia(null);
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
+    finalizeUserTurnInFlightRef.current = false;
     setSession((current) =>
       current
         ? {
@@ -740,12 +1320,32 @@ export function SimulationPage() {
 
     isTransitioningRef.current = true;
     clearPendingTimeouts();
-    stopListening();
+    cleanupUserCapture();
+    stopAgentMedia();
     resetTranscript();
     setLiveAgentTranscript('');
     resumeUserTurnRef.current = false;
     agentStreamStateRef.current = null;
     agentRequestTurnRef.current = null;
+    finalizeUserTurnInFlightRef.current = false;
+
+    if (current.phase === 'opening' && current.activeOwner === 'agent') {
+      const hasOpeningReply = messagesRef.current.some(
+        (message) =>
+          message.role === 'agent' &&
+          message.stage === 'opening' &&
+          message.side === current.activeSide &&
+          message.status === 'final'
+      );
+
+      if (!hasOpeningReply) {
+        setAvatarState('idle');
+        window.setTimeout(() => {
+          isTransitioningRef.current = false;
+        }, 0);
+        return;
+      }
+    }
 
     const nextTurn = buildNextTurnState(current, cameraEnabledRef.current);
 
@@ -758,6 +1358,10 @@ export function SimulationPage() {
     }
 
     setAvatarState(nextTurn.activeOwner === 'user' ? 'listening' : 'thinking');
+    if (nextTurn.activeOwner === 'user') {
+      setActiveAgentMedia(null);
+      setAvatarMediaError('');
+    }
     setSession(nextTurn);
 
     window.setTimeout(() => {
@@ -765,24 +1369,51 @@ export function SimulationPage() {
     }, 0);
   }
 
-  function finalizeUserTurn() {
+  async function finalizeUserTurn() {
     const current = sessionRef.current;
 
     if (
       !current ||
       current.phase === 'completed' ||
       current.activeOwner !== 'user' ||
-      pauseStateRef.current !== 'none'
+      pauseStateRef.current !== 'none' ||
+      finalizeUserTurnInFlightRef.current
     ) {
       return;
     }
 
-    const currentStage: ActiveSimulationPhase = current.phase;
-    const nextContent = transcriptSnapshot.trim() || '（本轮未识别到清晰语音内容）';
+    finalizeUserTurnInFlightRef.current = true;
 
-    setMessages((previous) => [
-      ...previous,
-      {
+    try {
+      const currentStage: ActiveSimulationPhase = current.phase;
+      let nextContent = transcriptSnapshot.trim();
+
+      if (backendTranscriptionStateRef.current === 'recording') {
+        const activeBackendSession = backendSessionRef.current;
+
+        if (!activeBackendSession) {
+          throw new Error('当前会话尚未初始化，无法执行后端转写。');
+        }
+
+        setBackendTranscriptionState('transcribing');
+        const recordedAudio = await stopRecording();
+
+        if (!nextContent && recordedAudio?.blob) {
+          nextContent = await transcribeUserAudio(
+            activeBackendSession.sessionId,
+            recordedAudio.blob,
+            recordedAudio.extension
+          );
+        }
+      }
+
+      setBackendTranscriptionState('idle');
+
+      if (!nextContent) {
+        nextContent = '（本轮未识别到清晰语音内容）';
+      }
+
+      appendMessage({
         id: createId('user'),
         role: 'user',
         side: current.activeSide,
@@ -791,10 +1422,22 @@ export function SimulationPage() {
         source: 'voice',
         createdAt: new Date().toISOString(),
         status: 'final'
-      }
-    ]);
+      });
 
-    advanceToNextTurn();
+      advanceToNextTurn();
+      return;
+    } catch (error) {
+      setBackendTranscriptionState('idle');
+      setRuntimeError(error instanceof Error ? error.message : '用户发言转写失败。');
+      return;
+    } finally {
+      finalizeUserTurnInFlightRef.current = false;
+    }
+
+    const nextContent = transcriptSnapshot.trim() || '（本轮未识别到清晰语音内容）';
+
+    return;
+
   }
 
   function finalizeAgentTurn(force = false) {
@@ -812,22 +1455,33 @@ export function SimulationPage() {
     const currentStage: ActiveSimulationPhase = current.phase;
 
     if (force && liveAgentTranscript.trim()) {
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: createId('agent'),
-          role: 'agent',
-          side: current.activeSide,
-          stage: currentStage,
-          content: liveAgentTranscript.trim(),
-          source: 'text',
-          createdAt: new Date().toISOString(),
-          status: 'final'
-        }
-      ]);
+      const streamingMessage = agentStreamStateRef.current?.message;
+      appendMessage({
+        id: createId('agent'),
+        role: 'agent',
+        side: current.activeSide,
+        stage: currentStage,
+        content: liveAgentTranscript.trim(),
+        source: 'text',
+        createdAt: new Date().toISOString(),
+        status: 'final',
+        media: streamingMessage?.media
+      });
     }
 
+    stopAgentMedia();
     advanceToNextTurn();
+  }
+
+  function retryCurrentAgentTurn() {
+    const current = sessionRef.current;
+
+    if (!current || current.phase === 'completed' || current.activeOwner !== 'agent') {
+      return;
+    }
+
+    setRuntimeError('');
+    void runAgentTurn(current, true);
   }
 
   function streamAgentTurn(turnState: RunningSimulationState, initialDelay = 180) {
@@ -836,8 +1490,6 @@ export function SimulationPage() {
     if (!streamState || streamState.turnIndex !== turnState.turnIndex) {
       return;
     }
-
-    setAvatarState('speaking');
 
     const streamChunk = () => {
       const currentStream = agentStreamStateRef.current;
@@ -851,10 +1503,32 @@ export function SimulationPage() {
         return;
       }
 
-      const nextPointer = Math.min(
-        currentStream.pointer + currentStream.stepSize,
-        currentStream.fullText.length
-      );
+      const audioElement = agentAudioRef.current;
+      const hasAudioDuration =
+        Boolean(audioElement?.src) &&
+        Boolean(audioElement && Number.isFinite(audioElement.duration) && audioElement.duration > 0);
+      const audioDurationMs = hasAudioDuration ? (audioElement?.duration ?? 0) * 1000 : 0;
+      const elapsedMs = Date.now() - currentStream.startedAt;
+      const fallbackDurationMs = Math.max(currentStream.durationMs, audioDurationMs, 1200);
+      const fallbackProgress = Math.min(1, elapsedMs / fallbackDurationMs);
+      const fallbackPointer = Math.floor(currentStream.fullText.length * fallbackProgress);
+
+      let nextPointer = currentStream.pointer;
+
+      if (hasAudioDuration && audioElement) {
+        const audioProgress = Math.min(1, Math.max(0, audioElement.currentTime / audioElement.duration));
+        const audioPointer = Math.floor(currentStream.fullText.length * audioProgress);
+        nextPointer = Math.max(currentStream.pointer, audioPointer, fallbackPointer);
+
+        if (audioElement.currentTime > 0 && nextPointer === 0) {
+          nextPointer = 1;
+        }
+      } else {
+        nextPointer = Math.min(
+          Math.max(currentStream.pointer + currentStream.stepSize, fallbackPointer),
+          currentStream.fullText.length
+        );
+      }
 
       agentStreamStateRef.current = {
         ...currentStream,
@@ -862,24 +1536,70 @@ export function SimulationPage() {
       };
       setLiveAgentTranscript(currentStream.fullText.slice(0, nextPointer));
 
-      if (nextPointer < currentStream.fullText.length) {
+      const audioStillPlaying =
+        Boolean(audioElement?.src) &&
+        audioElement?.ended === false &&
+        audioDurationMs > 0 &&
+        audioElement.currentTime < Math.max(audioElement.duration - 0.12, 0) &&
+        elapsedMs < audioDurationMs + 5000;
+
+      if (nextPointer < currentStream.fullText.length || audioStillPlaying) {
         queueTimeout(streamChunk, 40);
         return;
       }
 
-      setMessages((previous) => [...previous, currentStream.message]);
-      setLiveAgentTranscript('');
-      agentStreamStateRef.current = null;
-      setAvatarState('idle');
-      queueTimeout(() => {
-        advanceToNextTurn();
-      }, 420);
+      finalizeStreamedAgentTurn(turnState.turnIndex);
     };
 
-    queueTimeout(streamChunk, initialDelay);
+    if (streamState.startedAt > 0) {
+      queueTimeout(streamChunk, initialDelay);
+      return;
+    }
+
+    const beginStreaming = async () => {
+      const currentStream = agentStreamStateRef.current;
+
+      if (
+        !currentStream ||
+        currentStream.turnIndex !== turnState.turnIndex ||
+        sessionRef.current?.turnIndex !== turnState.turnIndex ||
+        pauseStateRef.current !== 'none'
+      ) {
+        return;
+      }
+
+      setAvatarState('speaking');
+      await showSpeakingAvatar(currentStream.message.media, turnState.turnIndex);
+
+      const readyStream = agentStreamStateRef.current;
+
+      if (
+        !readyStream ||
+        readyStream.turnIndex !== turnState.turnIndex ||
+        sessionRef.current?.turnIndex !== turnState.turnIndex ||
+        pauseStateRef.current !== 'none'
+      ) {
+        return;
+      }
+
+      agentStreamStateRef.current = {
+        ...readyStream,
+        startedAt: Date.now()
+      };
+      queueTimeout(streamChunk, 40);
+    };
+
+    if (initialDelay > 0) {
+      queueTimeout(() => {
+        void beginStreaming();
+      }, initialDelay);
+      return;
+    }
+
+    void beginStreaming();
   }
 
-  async function runAgentTurn(turnState: RunningSimulationState) {
+  async function runAgentTurn(turnState: RunningSimulationState, forceRetry = false) {
     if (turnState.phase === 'completed' || pauseStateRef.current !== 'none') {
       return;
     }
@@ -891,24 +1611,43 @@ export function SimulationPage() {
       return;
     }
 
-    if (agentRequestTurnRef.current === turnState.turnIndex) {
+    if (!forceRetry && agentRequestTurnRef.current === turnState.turnIndex) {
       return;
     }
 
     setAvatarState('thinking');
+    showThinkingAvatar(activeAgentMediaRef.current);
     setLiveAgentTranscript('');
+    setRuntimeError('');
     agentRequestTurnRef.current = turnState.turnIndex;
 
     try {
-      const message = await simulateDebateTurn({
+      const activeBackendSession = backendSessionRef.current;
+
+      if (!activeBackendSession) {
+        throw new Error('当前会话尚未初始化，无法请求后端辩论服务。');
+      }
+      const opponentSide = getOppositeSide(turnState.activeSide);
+      const isEndgameFreeDebateTurn =
+        turnState.phase === 'freeDebate' &&
+        turnState.activeOwner === 'agent' &&
+        turnState.freeDebateBank[getSideTimeKey(opponentSide)] <= 0 &&
+        turnState.freeDebateBank[getSideTimeKey(turnState.activeSide)] > 0;
+
+      const result = await simulateDebateTurn({
         topic: turnState.setup.topic,
         phase: turnState.phase,
         speakerSide: turnState.activeSide,
         owner: 'agent',
-        previousMessages: messages,
+        userSide: turnState.setup.userSide,
+        sessionId: activeBackendSession.sessionId,
+        previousMessages: messagesRef.current,
         remainingMs: turnState.remainingMs,
-        modelConfig
+        isEndgameFreeDebateTurn,
+        modelConfig,
+        openingResult: activeBackendSession.openingResult
       });
+      const message = result.message;
 
       if (sessionRef.current?.turnIndex !== turnState.turnIndex) {
         if (agentRequestTurnRef.current === turnState.turnIndex) {
@@ -917,15 +1656,40 @@ export function SimulationPage() {
         return;
       }
 
+      if (
+        result.openingResult !== undefined &&
+        backendSessionRef.current?.sessionId === activeBackendSession.sessionId
+      ) {
+        setBackendSession((current) =>
+          current && current.sessionId === activeBackendSession.sessionId
+            ? {
+              ...current,
+              openingResult: result.openingResult ?? null
+            }
+            : current
+        );
+      }
+
+      setActiveAgentMedia(message.media ?? createFallbackAgentMedia());
+      preloadAvatarVideo(resolveSpeakingVideoUrl(message.media ?? createFallbackAgentMedia()));
+      preloadAgentAudio(resolveSpeakingAudioUrl(message.media ?? createFallbackAgentMedia()));
+
       const fullText = message.content.trim();
-      const totalSteps = Math.max(fullText.length, 1);
-      const streamDuration = Math.min(Math.max(fullText.length * 26, 2600), 7600);
-      const stepSize = Math.max(1, Math.ceil(totalSteps / (streamDuration / 40)));
+      const mediaDurationMs = Math.round(
+        Math.max(message.media?.audio?.durationSec ?? 0, message.media?.video?.durationSec ?? 0) * 1000
+      );
+      const streamDuration =
+        mediaDurationMs > 0
+          ? Math.max(mediaDurationMs, 2200)
+          : Math.min(Math.max(fullText.length * 26, 2600), 7600);
+      const stepSize = Math.max(1, Math.ceil(Math.max(fullText.length, 1) / (streamDuration / 40)));
 
       agentStreamStateRef.current = {
         fullText,
         pointer: 0,
         stepSize,
+        startedAt: 0,
+        durationMs: streamDuration,
         turnIndex: turnState.turnIndex,
         message: {
           ...message,
@@ -951,9 +1715,7 @@ export function SimulationPage() {
       agentRequestTurnRef.current = null;
       setRuntimeError(agentError instanceof Error ? agentError.message : '数字人回合生成失败');
       setAvatarState('idle');
-      queueTimeout(() => {
-        advanceToNextTurn();
-      }, 560);
+      stopAgentMedia();
     }
   }
 
@@ -965,7 +1727,7 @@ export function SimulationPage() {
       return;
     }
 
-    if (supportState === 'unsupported') {
+    if (supportState === 'unsupported' && !isRecorderSupported) {
       setSetupError('当前浏览器不支持语音识别，无法进入全真模拟');
       return;
     }
@@ -980,6 +1742,10 @@ export function SimulationPage() {
       if (!micPermission.ok) {
         setSetupError(micPermission.message);
         return;
+      }
+
+      if (supportState === 'unsupported' && isRecorderSupported) {
+        setSetupNotice('当前浏览器将使用回合结束后的后端转写，实时字幕会降级为录音后识别。');
       }
 
       let cameraAuthorized = isCameraEnabled;
@@ -1017,6 +1783,7 @@ export function SimulationPage() {
     setReportError('');
 
     try {
+      const { downloadDebateReportPdf } = await loadReportService();
       await downloadDebateReportPdf(activeReportId);
     } catch (error) {
       setReportError(error instanceof Error ? error.message : '报告导出失败');
@@ -1050,7 +1817,8 @@ export function SimulationPage() {
     }
 
     clearPendingTimeouts();
-    stopListening();
+    cleanupUserCapture();
+    stopAgentMedia();
     const dialogMap: Record<Exclude<PendingAction, null>, ConfirmDialogState> = {
       restart: {
         action: 'restart',
@@ -1121,7 +1889,20 @@ export function SimulationPage() {
     session && session.phase !== 'completed' && session.activeOwner === 'user' && pauseState === 'none'
   );
   const isFreeDebate = session?.phase === 'freeDebate';
-  const liveUserTranscript = isUserTurn ? transcriptSnapshot.trim() : '';
+  const liveUserTranscript = isUserTurn
+    ? transcriptSnapshot.trim() ||
+    (backendTranscriptionState === 'recording'
+      ? '正在录音，本轮结束后将自动上传并转写...'
+      : backendTranscriptionState === 'transcribing'
+        ? '正在上传音频并执行后端转写...'
+        : '')
+    : '';
+  const displayMicRuntimeState =
+    backendTranscriptionState === 'recording'
+      ? 'listening'
+      : backendTranscriptionState === 'transcribing'
+        ? 'arming'
+        : micRuntimeState;
   const oppositeRemainingMs = session
     ? session.freeDebateBank[getSideTimeKey(getOppositeSide(session.activeSide))]
     : 0;
@@ -1154,7 +1935,18 @@ export function SimulationPage() {
 
     return cameraStatusText;
   }, [cameraPermissionState, cameraStatusText, videoReady]);
-  const showManualResume = isUserTurn && needsManualResume && pauseState === 'none';
+  const showManualResume =
+    isUserTurn &&
+    needsManualResume &&
+    pauseState === 'none' &&
+    backendTranscriptionState === 'idle';
+  const showAgentRetry = session
+    ? session.activeOwner === 'agent' &&
+    pauseState === 'none' &&
+    Boolean(runtimeError)
+    : false;
+  const shouldShowAvatarVideo = Boolean(session);
+  const avatarWarningText = avatarMediaError || activeAgentMedia?.warnings?.[0] || '';
   const canRestart = Boolean(session && pauseState !== 'prestart');
   const canReturnToSetup = Boolean(session && pauseState !== 'confirmDialog');
   const showBankPlaceholder = Boolean(session) && !isPrestart;
@@ -1321,13 +2113,11 @@ export function SimulationPage() {
                     onClick={() => {
                       runGuarded('start-debate', async () => {
                         setRuntimeError('');
+                        await unlockAgentAudioOnUserGesture();
                         let startedFromGesture = false;
 
-                        if (session.activeOwner === 'user' && supportState !== 'unsupported') {
-                          startedFromGesture = await startListening({
-                            autoRestart: true,
-                            clearTranscript: true
-                          });
+                        if (session.activeOwner === 'user') {
+                          startedFromGesture = await beginUserTurnCapture(true);
                         }
 
                         skipNextUserAutoStartRef.current = startedFromGesture;
@@ -1441,7 +2231,7 @@ export function SimulationPage() {
                   <h2 className={styles.columnTitle}>实时对话</h2>
                 </div>
                 <div className={styles.chatStatus}>
-                  <span className={styles.statusPill}>{MIC_STATE_LABELS[micRuntimeState]}</span>
+                  <span className={styles.statusPill}>{MIC_STATE_LABELS[displayMicRuntimeState]}</span>
                 </div>
               </div>
 
@@ -1522,14 +2312,25 @@ export function SimulationPage() {
                     type="button"
                     onClick={() => {
                       runGuarded('resume-listening', async () => {
-                        await startListening({
-                          autoRestart: true,
-                          clearTranscript: false
-                        });
+                        await beginUserTurnCapture(false);
                       });
                     }}
                   >
                     继续收音
+                  </button>
+                )}
+
+                {showAgentRetry && (
+                  <button
+                    className="buttonGhost"
+                    type="button"
+                    onClick={() => {
+                      runGuarded('retry-agent-turn', () => {
+                        retryCurrentAgentTurn();
+                      });
+                    }}
+                  >
+                    重试 AI 回合
                   </button>
                 )}
 
@@ -1572,8 +2373,8 @@ export function SimulationPage() {
               </div>
 
               <div className={styles.statusStack}>
-                {(speechError || runtimeError) && (
-                  <p className={styles.inlineError}>{speechError || runtimeError}</p>
+                {(speechError || recorderError || runtimeError) && (
+                  <p className={styles.inlineError}>{speechError || recorderError || runtimeError}</p>
                 )}
                 {isCompleted && <p className={styles.setupHint}>{reportStatusText}</p>}
               </div>
@@ -1592,9 +2393,25 @@ export function SimulationPage() {
                   className={`${styles.avatarGlow} ${styles[`avatarGlow${avatarState[0].toUpperCase()}${avatarState.slice(1)}`]
                     }`}
                 />
-                <div className={styles.avatarShell}>
-                  <div className={styles.avatarFace} />
+                <div className={styles.avatarStageHud}>
+                  <span className={styles.avatarStageBadge}>Your Private Debate Coach</span>
+                  <span className={styles.avatarStageStatus}>{AVATAR_STATE_LABELS[avatarState]}</span>
                 </div>
+                {shouldShowAvatarVideo ? (
+                  <video
+                    ref={avatarVideoRef}
+                    className={styles.avatarVideo}
+                    autoPlay
+                    muted
+                    playsInline
+                    preload="auto"
+                  />
+                ) : (
+                  <div className={styles.avatarShell}>
+                    <div className={styles.avatarFace} />
+                  </div>
+                )}
+                <audio ref={agentAudioRef} preload="auto" className={styles.hiddenAudio} />
               </div>
 
               <div className={styles.avatarMeta}>
@@ -1602,6 +2419,7 @@ export function SimulationPage() {
                 <span>{AVATAR_STATE_LABELS[avatarState]}</span>
                 <span>{modelConfig.modelName || 'Mock Engine'}</span>
               </div>
+              {avatarWarningText && <p className={styles.inlineError}>{avatarWarningText}</p>}
 
             </section>
           </section>
@@ -1641,24 +2459,26 @@ export function SimulationPage() {
           )}
 
           {isReportViewOpen && (reportStatus === 'generating' || reportStatus === 'failed' || reportData) && (
-            <DebateReportPanel
-              report={reportData}
-              status={reportStatus}
-              topic={session?.setup.topic}
-              userSide={session?.setup.userSide}
-              errorMessage={reportError}
-              isDownloading={isReportDownloading}
-              onClose={() => {
-                runGuarded('close-report-view', () => {
-                  setIsReportViewOpen(false);
-                });
-              }}
-              onDownload={() => {
-                runGuarded('panel-download-report', async () => {
-                  await handleDownloadReport();
-                });
-              }}
-            />
+            <Suspense fallback={null}>
+              <DebateReportPanel
+                report={reportData}
+                status={reportStatus}
+                topic={session?.setup.topic}
+                userSide={session?.setup.userSide}
+                errorMessage={reportError}
+                isDownloading={isReportDownloading}
+                onClose={() => {
+                  runGuarded('close-report-view', () => {
+                    setIsReportViewOpen(false);
+                  });
+                }}
+                onDownload={() => {
+                  runGuarded('panel-download-report', async () => {
+                    await handleDownloadReport();
+                  });
+                }}
+              />
+            </Suspense>
           )}
         </>
       )}

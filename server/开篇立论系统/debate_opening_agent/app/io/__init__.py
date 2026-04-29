@@ -1,2 +1,0 @@
-"""JSON document IO helpers."""
-

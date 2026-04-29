@@ -127,7 +127,8 @@ function buildRadarPoints(
   radius: number
 ) {
   return values.map((value, index) => {
-    const outerPoint = polarToCartesian(centerX, centerY, radius * (value / maxValue), index, values.length);
+    const normalizedValue = clampValue(value, 0, maxValue);
+    const outerPoint = polarToCartesian(centerX, centerY, radius * (normalizedValue / maxValue), index, values.length);
 
     return {
       x: outerPoint.x,
@@ -137,14 +138,16 @@ function buildRadarPoints(
 }
 
 export function createRadarChartModel(dimensions: ReportScoreDimension[]): RadarChartModel {
-  const width = 360;
-  const height = 320;
-  const centerX = 180;
-  const centerY = 152;
-  const radius = 108;
-  const maxValue = 100;
+  const width = 440;
+  const height = 286;
+  const centerX = 220;
+  const centerY = 136;
+  const radius = 84;
+  const scoreValues = dimensions.flatMap((dimension) => [dimension.userScore, dimension.agentScore]);
+  const isFivePointScale = scoreValues.length === 0 || Math.max(...scoreValues) <= 5;
+  const maxValue = isFivePointScale ? 5 : 100;
   const total = Math.max(dimensions.length, 1);
-  const levels = [20, 40, 60, 80, 100];
+  const levels = isFivePointScale ? [1, 2, 3, 4, 5] : [20, 40, 60, 80, 100];
 
   const rings = levels.map((level) => {
     const points = Array.from({ length: total }, (_, index) =>
@@ -159,17 +162,24 @@ export function createRadarChartModel(dimensions: ReportScoreDimension[]): Radar
 
   const axes = dimensions.map((dimension, index) => {
     const point = polarToCartesian(centerX, centerY, radius, index, total);
-    const labelPoint = polarToCartesian(centerX, centerY, radius + 28, index, total);
+    const labelPoint = polarToCartesian(centerX, centerY, radius + 36, index, total);
     const xGap = labelPoint.x - centerX;
     const textAnchor: RadarAxisModel['textAnchor'] =
       xGap > 14 ? 'start' : xGap < -14 ? 'end' : 'middle';
+    const estimatedLabelWidth = Math.max(68, dimension.label.length * 13);
+    const safeLabelX =
+      textAnchor === 'start'
+        ? Math.min(width - estimatedLabelWidth, labelPoint.x)
+        : textAnchor === 'end'
+          ? Math.max(estimatedLabelWidth, labelPoint.x)
+          : clampValue(labelPoint.x, width / 2 - 10, width / 2 + 10);
 
     return {
       label: dimension.label,
       x: point.x,
       y: point.y,
-      labelX: labelPoint.x,
-      labelY: labelPoint.y + 5,
+      labelX: safeLabelX,
+      labelY: labelPoint.y + 4,
       textAnchor
     };
   });

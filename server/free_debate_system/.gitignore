@@ -1,0 +1,11 @@
+# Local secrets
+config.local.json
+
+# Runtime outputs
+sessions/*.json
+argument.json
+argument_selection_manifest.json
+
+# Python caches
+__pycache__/
+*.py[cod]

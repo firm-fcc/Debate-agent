@@ -42,7 +42,7 @@ interface DebateReportJob {
   error: string;
 }
 
-interface DebateReportJobResponse {
+export interface DebateReportJobResponse {
   ok: boolean;
   reportId: string;
   status: Exclude<DebateReportStatus, 'idle'>;
@@ -705,6 +705,7 @@ function buildStrategyMetrics(messages: DebateMessage[]): ReportStrategyMetric[]
       label: definition.label,
       userCount,
       agentCount,
+      usageDescription: `${definition.summaries.user} ${definition.summaries.agent}`.trim(),
       userSummary: definition.summaries.user,
       agentSummary: definition.summaries.agent,
       combinationHint: definition.combinationHint,
@@ -1155,8 +1156,6 @@ function createMomentumSvgMarkup(report: DebateReport) {
       .map(
         (marker) => `
             <line x1="${marker.x}" y1="${marker.guideY1}" x2="${marker.x}" y2="${marker.guideY2}" stroke="#e98a62" stroke-width="1.8"></line>
-            <rect x="${marker.labelX}" y="${marker.labelY}" width="${marker.labelWidth}" height="${marker.labelHeight}" rx="13" fill="#fff4eb" stroke="rgba(233,138,98,0.52)"></rect>
-            <text x="${marker.labelX + marker.labelWidth / 2}" y="${marker.labelY + 17}" fill="#9a4f2f" font-size="11" font-weight="700" text-anchor="middle">${escapeHtml(marker.markerLabel)}</text>
             <circle cx="${marker.x}" cy="${marker.y}" r="7" fill="#ffffff" stroke="#e98a62" stroke-width="3"></circle>
             <circle cx="${marker.x}" cy="${marker.y}" r="3.2" fill="#e98a62"></circle>
           `
@@ -1953,12 +1952,10 @@ async function exportDebateReportPdf(report: DebateReport) {
       description: strategy.contrast,
       leftLabel: '你方',
       leftValue: strategy.userCount,
-      leftSummary: strategy.userSummary,
       rightLabel: '数字人',
       rightValue: strategy.agentCount,
-      rightSummary: strategy.agentSummary,
       maxValue: maxStrategyCount,
-      footer: strategy.combinationHint
+      footer: strategy.usageDescription || '当前样本暂无策略说明。'
     });
   });
   renderPdfCard(context, [
@@ -2057,84 +2054,81 @@ export async function generateDebateReport(
     error: ''
   });
 
-  window.setTimeout(() => {
-    try {
-      const report = buildDebateReport(input, reportId);
+  try {
+    const response = await fetch('/api/report-analysis', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        ...input,
+        reportId
+      })
+    });
 
-      reportJobs.set(reportId, {
-        reportId,
-        status: 'ready',
-        report,
-        error: ''
-      });
-    } catch (error) {
-      reportJobs.set(reportId, {
-        reportId,
-        status: 'failed',
-        report: null,
-        error: error instanceof Error ? error.message : '分析报告生成失败'
-      });
+    const payload = (await response.json()) as DebateReportJobResponse;
+
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || `分析报告生成失败 (${response.status})`);
     }
-  }, 680);
 
-  await delay(220);
+    reportJobs.set(reportId, {
+      reportId,
+      status: payload.status,
+      report: payload.report ?? null,
+      error: ''
+    });
 
-  return {
-    ok: true,
-    reportId,
-    status: 'generating'
-  };
+    return {
+      ok: true,
+      reportId,
+      status: payload.status,
+      report: payload.report
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '分析报告生成失败';
+    reportJobs.set(reportId, {
+      reportId,
+      status: 'failed',
+      report: null,
+      error: message
+    });
+
+    return {
+      ok: false,
+      reportId,
+      status: 'failed',
+      error: message
+    };
+  }
 }
 
 export async function pollDebateReport(reportId: string): Promise<DebateReportJobResponse> {
-  const maxAttempts = 24;
-  const intervalMs = 220;
+  const job = reportJobs.get(reportId);
 
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const job = reportJobs.get(reportId);
-
-    if (!job) {
-      return {
-        ok: false,
-        reportId,
-        status: 'failed',
-        error: '找不到对应的分析报告任务'
-      };
-    }
-
-    if (job.status === 'ready' && job.report) {
-      return {
-        ok: true,
-        reportId,
-        status: 'ready',
-        report: job.report
-      };
-    }
-
-    if (job.status === 'failed') {
-      return {
-        ok: false,
-        reportId,
-        status: 'failed',
-        error: job.error || '分析报告生成失败'
-      };
-    }
-
-    await delay(intervalMs);
+  if (!job) {
+    return {
+      ok: false,
+      reportId,
+      status: 'failed',
+      error: '找不到对应的分析报告任务'
+    };
   }
 
-  reportJobs.set(reportId, {
-    reportId,
-    status: 'failed',
-    report: null,
-    error: '分析报告生成超时'
-  });
+  if (job.status === 'ready' && job.report) {
+    return {
+      ok: true,
+      reportId,
+      status: 'ready',
+      report: job.report
+    };
+  }
 
   return {
     ok: false,
     reportId,
     status: 'failed',
-    error: '分析报告生成超时'
+    error: job.error || '分析报告生成失败'
   };
 }
 

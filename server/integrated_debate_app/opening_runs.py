@@ -6,7 +6,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .config import LLMSettings, RUNTIME_DIR, VIDEOS_DIR, ensure_project_paths, get_opening_llm_settings
+from .config import (
+    LLMSettings,
+    RUNTIME_DIR,
+    SHOWCASE_SAVE_DEBUG_ARTIFACTS,
+    SHOWCASE_SAVE_PROCESS_LOGS,
+    VIDEOS_DIR,
+    ensure_project_paths,
+    get_opening_llm_settings,
+)
 from .llm_adapters import OpenAICompatibleJsonClient
 from .video_tools import create_duration_matched_speaking_video, locate_ffmpeg
 from speech_tools.speech_io import TextToSpeechResult, synthesize_text_to_audio
@@ -25,6 +33,9 @@ from app.modules.speech_writer import speech_writer
 from app.validators.input_validator import validate_input
 
 
+MAX_RENDERED_SPEAKING_VIDEO_SEC = 45.0
+
+
 def timestamp() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -35,14 +46,17 @@ def iso_now() -> str:
 
 @dataclass
 class TimestampLogger:
-    log_path: Path
+    log_path: Path | None
 
     def __post_init__(self) -> None:
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.log_path is not None:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
 
     def write(self, message: str) -> None:
         line = f"[{iso_now()}] {message}"
         print(line, flush=True)
+        if self.log_path is None:
+            return
         with self.log_path.open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")
 
@@ -51,7 +65,8 @@ class TimestampLogger:
 class OpeningRunWorkspace:
     run_id: str
     run_dir: Path
-    process_log_path: Path
+    process_log_path: Path | None
+    save_debug_artifacts: bool
     logger: TimestampLogger
 
 
@@ -61,7 +76,7 @@ class OpeningRunArtifacts:
     attempt_index: int
     attempt_id: str
     attempt_dir: Path
-    input_path: Path
+    input_path: Path | None
     result_path: Path
     manifest_path: Path
     opening_result: dict[str, Any]
@@ -83,6 +98,13 @@ def save_json(path: Path, payload: Any, logger: TimestampLogger) -> None:
     logger.write(f"Saved JSON: {path}")
 
 
+def save_json_if_enabled(path: Path, payload: Any, logger: TimestampLogger, enabled: bool) -> Path | None:
+    if not enabled:
+        return None
+    save_json(path, payload, logger)
+    return path
+
+
 def short_text(text: str, limit: int = 160) -> str:
     compact = " ".join(text.split())
     return compact if len(compact) <= limit else compact[: limit - 3] + "..."
@@ -92,12 +114,13 @@ def create_opening_run_workspace(run_id: str | None = None) -> OpeningRunWorkspa
     resolved_run_id = run_id or timestamp()
     run_dir = (RUNTIME_DIR / "opening_runs" / resolved_run_id).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
-    process_log_path = run_dir / f"process_{resolved_run_id}.log"
+    process_log_path = run_dir / f"process_{resolved_run_id}.log" if SHOWCASE_SAVE_PROCESS_LOGS else None
     logger = TimestampLogger(process_log_path)
     return OpeningRunWorkspace(
         run_id=resolved_run_id,
         run_dir=run_dir,
         process_log_path=process_log_path,
+        save_debug_artifacts=SHOWCASE_SAVE_DEBUG_ARTIFACTS,
         logger=logger,
     )
 
@@ -161,16 +184,21 @@ def run_opening_attempt(
 
     logger.write("Validating input document.")
     validate_input(input_doc)
-    input_path = attempt_dir / f"input_{timestamp()}.json"
-    save_json(
-        input_path,
+    input_path = save_json_if_enabled(
+        attempt_dir / f"input_{timestamp()}.json",
         {"motion": motion, "side": side, "voice": voice},
         logger,
+        workspace.save_debug_artifacts,
     )
 
     logger.write("Running step 1/6: motion_parser")
     topic_analysis = motion_parser(input_data=input_doc, client=client)
-    save_json(attempt_dir / f"01_topic_analysis_{timestamp()}.json", topic_analysis.model_dump(), logger)
+    save_json_if_enabled(
+        attempt_dir / f"01_topic_analysis_{timestamp()}.json",
+        topic_analysis.model_dump(),
+        logger,
+        workspace.save_debug_artifacts,
+    )
 
     logger.write("Running step 2/6: burden_builder")
     stance_model = burden_builder(
@@ -179,7 +207,12 @@ def run_opening_attempt(
         topic_analysis=topic_analysis,
         client=client,
     )
-    save_json(attempt_dir / f"02_stance_model_{timestamp()}.json", stance_model.model_dump(), logger)
+    save_json_if_enabled(
+        attempt_dir / f"02_stance_model_{timestamp()}.json",
+        stance_model.model_dump(),
+        logger,
+        workspace.save_debug_artifacts,
+    )
 
     logger.write("Running step 3/6: criterion_builder")
     judging_criterion = criterion_builder(
@@ -189,10 +222,11 @@ def run_opening_attempt(
         stance_model=stance_model,
         client=client,
     )
-    save_json(
+    save_json_if_enabled(
         attempt_dir / f"03_judging_criterion_{timestamp()}.json",
         judging_criterion.model_dump(),
         logger,
+        workspace.save_debug_artifacts,
     )
 
     logger.write("Running step 4/6: argument_generator")
@@ -204,10 +238,11 @@ def run_opening_attempt(
         judging_criterion=judging_criterion,
         client=client,
     )
-    save_json(
+    save_json_if_enabled(
         attempt_dir / f"04_candidate_arguments_{timestamp()}.json",
         [item.model_dump() for item in candidate_arguments],
         logger,
+        workspace.save_debug_artifacts,
     )
 
     logger.write("Running step 5/6: argument_selector")
@@ -218,10 +253,11 @@ def run_opening_attempt(
         candidate_arguments=candidate_arguments,
         client=client,
     )
-    save_json(
+    save_json_if_enabled(
         attempt_dir / f"05_selected_arguments_{timestamp()}.json",
         [item.model_dump() for item in selected_arguments],
         logger,
+        workspace.save_debug_artifacts,
     )
 
     logger.write("Running local evidence retrieval.")
@@ -229,10 +265,11 @@ def run_opening_attempt(
         motion=input_doc.motion,
         selected_arguments=selected_arguments,
     )
-    save_json(
+    save_json_if_enabled(
         attempt_dir / f"06_retrieved_evidence_{timestamp()}.json",
         [item.model_dump() for item in retrieved_evidence],
         logger,
+        workspace.save_debug_artifacts,
     )
 
     logger.write("Running final speech_writer step.")
@@ -246,7 +283,12 @@ def run_opening_attempt(
         retrieved_evidence=retrieved_evidence,
         client=client,
     )
-    save_json(attempt_dir / f"07_first_speech_{timestamp()}.json", first_speech.model_dump(), logger)
+    save_json_if_enabled(
+        attempt_dir / f"07_first_speech_{timestamp()}.json",
+        first_speech.model_dump(),
+        logger,
+        workspace.save_debug_artifacts,
+    )
 
     result = OpeningStatementResult(
         motion=input_doc.motion,
@@ -279,9 +321,9 @@ def run_opening_attempt(
         if raise_on_media_failure:
             raise
 
-    if audio_result is not None:
+    if audio_result is not None and audio_result.duration_sec <= MAX_RENDERED_SPEAKING_VIDEO_SEC:
         logger.write("Starting speaking video rendering.")
-        speaking_source = VIDEOS_DIR / "speaking.mp4"
+        speaking_source = VIDEOS_DIR / "dalispeaking.mp4"
         rendered_video_path = attempt_dir / f"opening_video_{timestamp()}.mp4"
         try:
             create_duration_matched_speaking_video(
@@ -296,6 +338,11 @@ def run_opening_attempt(
             logger.write(f"Speaking video render failed: {exc}")
             if raise_on_media_failure:
                 raise
+    elif audio_result is not None:
+        logger.write(
+            "Skipping duration-matched speaking video rendering because audio is long; "
+            "frontend will loop the speaking asset until audio ends."
+        )
 
     manifest = {
         "run_completed_at": iso_now(),
@@ -304,7 +351,7 @@ def run_opening_attempt(
         "motion": motion,
         "side": side,
         "voice": voice,
-        "process_log_path": str(workspace.process_log_path),
+        "process_log_path": str(workspace.process_log_path) if workspace.process_log_path else None,
         "result_json_path": str(result_path),
         "audio_wav_path": str(Path(audio_result.wav_path)) if audio_result else None,
         "audio_pcm_path": str(Path(audio_result.pcm_path)) if audio_result else None,

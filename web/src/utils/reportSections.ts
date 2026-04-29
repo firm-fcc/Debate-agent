@@ -209,7 +209,7 @@ export function buildReportTurningPointHighlights(report: DebateReport): ReportT
   return getOrderedTurningPoints(report).slice(0, 3).map((turningPoint, index) => {
     const fromFocusText = turningPoint.fromFocusLabels.join('、') || '节奏承接';
     const toFocusText = turningPoint.toFocusLabels.join('、') || '核心交锋点';
-    const markerLabel = `转折点${index + 1}`;
+    const markerLabel = '';
     const title =
       turningPoint.favoredSide === 'balanced'
         ? '两条曲线在这里重新贴近，局势短暂回到均势'
